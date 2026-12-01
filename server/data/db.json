@@ -1,7 +1,371 @@
 {
-  "products": [],
-  "customers": [],
-  "invoices": [],
+  "products": [
+    {
+      "id": "prd-1796102696262",
+      "sku": "OPT-102",
+      "name": "classic polo",
+      "brand": "ray optic",
+      "category": "Cooling Glasses",
+      "frameMaterial": "Alloy",
+      "frameShape": "square",
+      "lensFeature": "Standard UV",
+      "price": 1500,
+      "costPrice": 0,
+      "gstRate": 12,
+      "stock": 15,
+      "reorderLevel": 5,
+      "hsnCode": "90031100",
+      "imageUrl": "",
+      "isUserAdded": true
+    },
+    {
+      "id": "prd-1794654655328",
+      "brand": "zoooo",
+      "category": "Sunglasses",
+      "costPrice": 0,
+      "createdAt": "2026-11-14T11:10:55.465Z",
+      "frameMaterial": "Alloy",
+      "frameShape": "rectangle",
+      "gstRate": 12,
+      "hsnCode": "90031100",
+      "imageUrl": "",
+      "isUserAdded": true,
+      "lensFeature": "Standard UV",
+      "name": "sample",
+      "price": 2100,
+      "reorderLevel": 5,
+      "sku": "OPT-101",
+      "stock": 5,
+      "updatedAt": "2026-11-14T11:10:55.465Z"
+    }
+  ],
+  "customers": [
+    {
+      "id": "cust-1796104611271",
+      "name": "vijay maran",
+      "phone": "+91 4428154400",
+      "email": "",
+      "age": 25,
+      "prescription": {
+        "rightEye": {
+          "sph": "12",
+          "cyl": ".3",
+          "axis": "10",
+          "add": "+0.00"
+        },
+        "leftEye": {
+          "sph": ".25",
+          "cyl": ".25",
+          "axis": "0",
+          "add": "+0.00"
+        },
+        "pd": "45",
+        "lensType": "Single Vision Anti-Glare",
+        "notes": "",
+        "recordedAt": "2026-12-01"
+      },
+      "totalSpent": 1000,
+      "ordersCount": 2,
+      "lastVisit": "2026-12-01"
+    },
+    {
+      "id": "cust-1796103989903",
+      "name": "kala",
+      "phone": "+91 9845235489",
+      "email": "",
+      "age": 20,
+      "prescription": {
+        "rightEye": {
+          "sph": ".25",
+          "cyl": "58",
+          "axis": "20",
+          "add": "+0.00"
+        },
+        "leftEye": {
+          "sph": "0.00",
+          "cyl": "5",
+          "axis": "20",
+          "add": "+0.00"
+        },
+        "pd": "45",
+        "lensType": "Single Vision Anti-Glare",
+        "notes": "",
+        "recordedAt": "2026-12-01"
+      },
+      "totalSpent": 6400,
+      "ordersCount": 2,
+      "lastVisit": "2026-12-01"
+    },
+    {
+      "id": "cust-1796102982702",
+      "name": "vijay",
+      "phone": "+91 8965741230",
+      "email": "",
+      "age": 25,
+      "prescription": {
+        "rightEye": {
+          "sph": ".25",
+          "cyl": "58",
+          "axis": "20",
+          "add": "+0.00"
+        },
+        "leftEye": {
+          "sph": "5",
+          "cyl": "12",
+          "axis": "20",
+          "add": "+0.00"
+        },
+        "pd": "45",
+        "lensType": "Bifocal",
+        "notes": "",
+        "recordedAt": "2026-12-02"
+      },
+      "totalSpent": 2400,
+      "ordersCount": 2,
+      "lastVisit": "2026-12-01"
+    },
+    {
+      "id": "cust-1794655155825",
+      "age": 20,
+      "createdAt": "2026-11-14T11:19:15.855Z",
+      "email": "",
+      "lastVisit": "2026-11-14",
+      "name": "shruthi",
+      "ordersCount": 2,
+      "phone": "+91 9940562888",
+      "prescription": {
+        "rightEye": {
+          "sph": ".25",
+          "cyl": ".25",
+          "axis": "20",
+          "add": "1"
+        },
+        "leftEye": {
+          "sph": ".45",
+          "cyl": "0.00",
+          "axis": "10",
+          "add": ".01"
+        },
+        "pd": "63",
+        "lensType": "Single Vision Anti-Glare",
+        "notes": "",
+        "recordedAt": "2026-11-14"
+      },
+      "totalSpent": 7000,
+      "updatedAt": "2026-11-14T11:19:16.347Z"
+    }
+  ],
+  "invoices": [
+    {
+      "id": "inv-1796104611272",
+      "invoiceNumber": "1004",
+      "customerId": "cust-1796104611271",
+      "customerName": "vijay maran",
+      "customerPhone": "+91 4428154400",
+      "items": [
+        {
+          "productId": "rx-lab-lens",
+          "sku": "RX-LAB",
+          "name": "Rx Lab Order - Single Vision Anti-Glare Fitting",
+          "category": "Power Glasses",
+          "hsnCode": "90031100",
+          "quantity": 1,
+          "unitPrice": 500,
+          "lensUpgradeLabel": "Single Vision Anti-Glare",
+          "lensUpgradePrice": 0,
+          "discount": 0,
+          "gstRate": 0,
+          "lineTotal": 500
+        }
+      ],
+      "subtotal": 500,
+      "totalDiscount": 0,
+      "cgstAmount": 0,
+      "sgstAmount": 0,
+      "grandTotal": 500,
+      "amountPaid": 500,
+      "balanceDue": 0,
+      "paymentMethod": "UPI / QR",
+      "orderStatus": "Lab Fitting",
+      "prescription": {
+        "rightEye": {
+          "sph": "12",
+          "cyl": ".3",
+          "axis": "10",
+          "add": "+0.00"
+        },
+        "leftEye": {
+          "sph": ".25",
+          "cyl": ".25",
+          "axis": "0",
+          "add": "+0.00"
+        },
+        "pd": "45",
+        "lensType": "Single Vision Anti-Glare",
+        "notes": "",
+        "recordedAt": "2026-12-01"
+      },
+      "staffName": "Optometrist / Lab",
+      "createdAt": "01/12/2026, 11:26 am"
+    },
+    {
+      "id": "inv-1796103989905",
+      "invoiceNumber": "1003",
+      "customerId": "cust-1796103989903",
+      "customerName": "kala",
+      "customerPhone": "+91 9845235489",
+      "items": [
+        {
+          "productId": "rx-lab-lens",
+          "sku": "RX-LAB",
+          "name": "Rx Lab Order - Single Vision Anti-Glare Fitting",
+          "category": "Power Glasses",
+          "hsnCode": "90031100",
+          "quantity": 1,
+          "unitPrice": 2857,
+          "lensUpgradeLabel": "Single Vision Anti-Glare",
+          "lensUpgradePrice": 0,
+          "discount": 0,
+          "gstRate": 0,
+          "lineTotal": 2857
+        }
+      ],
+      "subtotal": 2857,
+      "totalDiscount": 0,
+      "cgstAmount": 0,
+      "sgstAmount": 0,
+      "grandTotal": 2857,
+      "amountPaid": 2857,
+      "balanceDue": 0,
+      "paymentMethod": "Cash",
+      "orderStatus": "Completed",
+      "prescription": {
+        "rightEye": {
+          "sph": ".25",
+          "cyl": "58",
+          "axis": "20",
+          "add": "+0.00"
+        },
+        "leftEye": {
+          "sph": "0.00",
+          "cyl": "5",
+          "axis": "20",
+          "add": "+0.00"
+        },
+        "pd": "45",
+        "lensType": "Single Vision Anti-Glare",
+        "notes": "",
+        "recordedAt": "2026-12-01"
+      },
+      "staffName": "Suresh K.",
+      "createdAt": "01/12/2026, 11:16 am"
+    },
+    {
+      "id": "inv-1796102982705",
+      "invoiceNumber": "1002",
+      "customerId": "cust-1796102982702",
+      "customerName": "vijay",
+      "customerPhone": "+91 8965741230",
+      "items": [
+        {
+          "productId": "rx-lab-lens",
+          "sku": "RX-LAB",
+          "name": "Rx Lab Order - Bifocal Fitting",
+          "category": "Power Glasses",
+          "hsnCode": "90031100",
+          "quantity": 1,
+          "unitPrice": 1071,
+          "lensUpgradeLabel": "Bifocal",
+          "lensUpgradePrice": 0,
+          "discount": 0,
+          "gstRate": 5,
+          "lineTotal": 1071
+        }
+      ],
+      "subtotal": 1071,
+      "totalDiscount": 25,
+      "cgstAmount": 27,
+      "sgstAmount": 27,
+      "grandTotal": 1100,
+      "amountPaid": 1100,
+      "balanceDue": 0,
+      "paymentMethod": "Cash",
+      "orderStatus": "Completed",
+      "prescription": {
+        "rightEye": {
+          "sph": ".25",
+          "cyl": "58",
+          "axis": "20",
+          "add": "+0.00"
+        },
+        "leftEye": {
+          "sph": "5",
+          "cyl": "12",
+          "axis": "20",
+          "add": "+0.00"
+        },
+        "pd": "45",
+        "lensType": "Bifocal",
+        "notes": "",
+        "recordedAt": "2026-12-02"
+      },
+      "staffName": "Suresh K.",
+      "createdAt": "01/12/2026, 10:59 am"
+    },
+    {
+      "id": "inv-1794655155841",
+      "amountPaid": 3125,
+      "balanceDue": 0,
+      "cgstAmount": 0,
+      "createdAt": "Sat Nov 14 2026 16:49:15 GMT+0530 (India Standard Time)",
+      "customerId": "cust-1794655155825",
+      "customerName": "shruthi",
+      "customerPhone": "+91 9940562888",
+      "grandTotal": 3125,
+      "invoiceNumber": "1001",
+      "items": [
+        {
+          "productId": "rx-lab-lens",
+          "sku": "RX-LAB",
+          "name": "Rx Lab Order - Single Vision Anti-Glare Fitting",
+          "category": "Power Glasses",
+          "hsnCode": "90031100",
+          "quantity": 1,
+          "unitPrice": 3125,
+          "lensUpgradeLabel": "Single Vision Anti-Glare",
+          "lensUpgradePrice": 0,
+          "discount": 0,
+          "gstRate": 0,
+          "lineTotal": 3125
+        }
+      ],
+      "orderStatus": "Completed",
+      "paymentMethod": "Cash",
+      "prescription": {
+        "rightEye": {
+          "sph": ".25",
+          "cyl": ".25",
+          "axis": "20",
+          "add": "1"
+        },
+        "leftEye": {
+          "sph": ".45",
+          "cyl": "0.00",
+          "axis": "10",
+          "add": ".01"
+        },
+        "pd": "63",
+        "lensType": "Single Vision Anti-Glare",
+        "notes": "",
+        "recordedAt": "2026-11-14"
+      },
+      "sgstAmount": 0,
+      "staffName": "Suresh K.",
+      "subtotal": 3125,
+      "totalDiscount": 0,
+      "updatedAt": "2026-11-14T11:59:04.077Z"
+    }
+  ],
   "settings": {
     "storeName": "HHS Optic Vision Care",
     "branchName": "T. Nagar Flagship Showroom",

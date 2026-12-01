@@ -26,6 +26,7 @@ import {
 interface BillingPosViewProps {
   products: Product[];
   customers: Customer[];
+  invoices?: SalesInvoice[];
   settings: StoreSettings;
   initialCategory?: EyewearCategory | 'All';
   preselectedCustomerId?: string | null;
@@ -53,9 +54,20 @@ const DEFAULT_RX: OpticalPrescription = {
   recordedAt: new Date().toISOString().slice(0, 10),
 };
 
+const hasProductEyePower = (product: Product): boolean => {
+  if (product.category !== 'Power Glasses') return false;
+  const r = product.rightEyePower;
+  const l = product.leftEyePower;
+  return Boolean(
+    (r && (r.sph?.trim() || r.cyl?.trim() || r.axis?.trim() || r.add?.trim())) ||
+      (l && (l.sph?.trim() || l.cyl?.trim() || l.axis?.trim() || l.add?.trim()))
+  );
+};
+
 export const BillingPosView: React.FC<BillingPosViewProps> = ({
   products,
   customers,
+  invoices,
   settings,
   initialCategory = 'All',
   preselectedCustomerId,
@@ -68,38 +80,133 @@ export const BillingPosView: React.FC<BillingPosViewProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [cart, setCart] = useState<CartItem[]>([]);
 
-  // Customer selection or quick walk-in creation
+  // Customer selection & inputs (empty by default unless loaded from Customers & Rx)
   const [selectedCustomerId, setSelectedCustomerId] = useState<string>(
-    preselectedCustomerId || customers[0]?.id || 'walk-in'
+    preselectedCustomerId || ''
   );
-  const [isNewWalkIn, setIsNewWalkIn] = useState(false);
-  const [walkInName, setWalkInName] = useState('');
-  const [walkInPhone, setWalkInPhone] = useState('');
+  const initialCustomer = preselectedCustomerId
+    ? customers.find((c) => c.id === preselectedCustomerId)
+    : undefined;
+  const [customerNameInput, setCustomerNameInput] = useState<string>(initialCustomer?.name || '');
+  const [customerPhoneInput, setCustomerPhoneInput] = useState<string>(
+    initialCustomer ? initialCustomer.phone.replace(/\D/g, '').slice(-10) : ''
+  );
 
   // Optical Prescription (Rx) toggle & values
-  const activeCustomer = customers.find((c) => c.id === selectedCustomerId);
-  const [attachRx, setAttachRx] = useState<boolean>(Boolean(activeCustomer?.prescription));
+  const [attachRx, setAttachRx] = useState<boolean>(Boolean(initialCustomer?.prescription));
   const [rxData, setRxData] = useState<OpticalPrescription>(
-    activeCustomer?.prescription || DEFAULT_RX
+    initialCustomer?.prescription || DEFAULT_RX
   );
 
-  // Payment & Order Status
+  // Payment & Calculations
   const [extraBillDiscount, setExtraBillDiscount] = useState<number>(0);
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('UPI / QR');
-  const [orderStatus, setOrderStatus] = useState<OrderStatus>('Completed');
+  const [customGstRate, setCustomGstRate] = useState<number>(0);
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('Cash');
   const [advancePaidInput, setAdvancePaidInput] = useState<string>('');
   const [staffName, setStaffName] = useState<string>('Suresh K.');
-  const [mobileTab, setMobileTab] = useState<'catalog' | 'cart'>('catalog');
+  const [activeTab, setActiveTab] = useState<'catalog' | 'bill'>(
+    preselectedCustomerId ? 'bill' : 'catalog'
+  );
 
-  // Sync Rx when customer switches
+  // Check for any loaded Eye Test Order (with 'Lab Fitting' status)
+  const loadedEyeOrder = useMemo(() => {
+    if (!selectedCustomerId || !invoices) return null;
+    return (
+      invoices.find(
+        (i) => i.customerId === selectedCustomerId && i.orderStatus === 'Lab Fitting'
+      ) || null
+    );
+  }, [selectedCustomerId, invoices]);
+
+  // Sync Rx and customer inputs when customer switches
   const handleSelectCustomer = (custId: string) => {
     setSelectedCustomerId(custId);
-    setIsNewWalkIn(false);
     const found = customers.find((c) => c.id === custId);
-    if (found?.prescription) {
-      setRxData(found.prescription);
-      setAttachRx(true);
+    const cartHasPowerData = cart.some((item) => hasProductEyePower(item.product));
+    if (found) {
+      setCustomerNameInput(found.name);
+      setCustomerPhoneInput(found.phone.replace(/\D/g, '').slice(-10));
+      if (found.prescription) {
+        setRxData(found.prescription);
+        setAttachRx(true);
+      } else if (!cartHasPowerData) {
+        setAttachRx(false);
+        setRxData(DEFAULT_RX);
+      }
+    } else {
+      setCustomerNameInput('');
+      setCustomerPhoneInput('');
+      if (!cartHasPowerData) {
+        setAttachRx(false);
+        setRxData(DEFAULT_RX);
+      }
     }
+  };
+
+  // When preselectedCustomerId is passed (e.g. from Customers & Rx page "Load into Billing POS"),
+  // automatically populate customer details, switch to Counter Bill tab, and load the order
+  React.useEffect(() => {
+    if (preselectedCustomerId) {
+      setSelectedCustomerId(preselectedCustomerId);
+      setActiveTab('bill');
+      const found = customers.find((c) => c.id === preselectedCustomerId);
+      if (found) {
+        setCustomerNameInput(found.name);
+        setCustomerPhoneInput(found.phone.replace(/\D/g, '').slice(-10));
+        if (found.prescription) {
+          setRxData(found.prescription);
+          setAttachRx(true);
+        }
+      }
+      const pendingInv = invoices?.find(
+        (i) => i.customerId === preselectedCustomerId && i.orderStatus === 'Lab Fitting'
+      );
+      if (pendingInv && pendingInv.items && pendingInv.items.length > 0) {
+        const orderCartItems: CartItem[] = pendingInv.items.map((item) => {
+          const effectiveUnitPrice =
+            pendingInv.items.length === 1 && item.productId === 'rx-lab-lens'
+              ? pendingInv.grandTotal / (item.quantity || 1)
+              : item.unitPrice;
+          return {
+            product: {
+              id: item.productId,
+              sku: item.sku,
+              name: item.name,
+              brand: 'Rx Order',
+              category: 'Power Glasses',
+              frameMaterial: 'Alloy',
+              frameShape: 'Standard',
+              lensFeature: item.lensUpgradeLabel || 'Power Lens',
+              price: effectiveUnitPrice,
+              costPrice: 0,
+              gstRate: 0,
+              stock: 99,
+              reorderLevel: 5,
+              hsnCode: item.hsnCode || '90031100',
+            },
+            quantity: item.quantity,
+            lensUpgradeLabel: item.lensUpgradeLabel || 'Standard Included Lens',
+            lensUpgradePrice: item.lensUpgradePrice || 0,
+            itemDiscount: item.discount || 0,
+          };
+        });
+        setCart(orderCartItems);
+        if (pendingInv.amountPaid !== undefined) {
+          setAdvancePaidInput(String(pendingInv.amountPaid));
+        }
+      }
+    }
+  }, [preselectedCustomerId, customers, invoices]);
+
+  const handleClearBill = () => {
+    setCart([]);
+    setExtraBillDiscount(0);
+    setAdvancePaidInput('');
+    setCustomerNameInput('');
+    setCustomerPhoneInput('');
+    setSelectedCustomerId('');
+    setAttachRx(false);
+    setRxData(DEFAULT_RX);
   };
 
   // Products available in Billing POS directly from Catalog
@@ -149,15 +256,39 @@ export const BillingPosView: React.FC<BillingPosViewProps> = ({
       ];
     });
 
-    if (product.category === 'Power Glasses') {
+    if (hasProductEyePower(product)) {
+      setRxData((prev) => ({
+        ...prev,
+        rightEye: {
+          sph: product.rightEyePower?.sph || '0.00',
+          cyl: product.rightEyePower?.cyl || '0.00',
+          axis: product.rightEyePower?.axis || '0',
+          add: '',
+        },
+        leftEye: {
+          sph: product.leftEyePower?.sph || '0.00',
+          cyl: product.leftEyePower?.cyl || '0.00',
+          axis: product.leftEyePower?.axis || '0',
+          add: '',
+        },
+      }));
       setAttachRx(true);
-      setOrderStatus('Lab Fitting');
+    }
+  };
+
+  const syncRxAfterCartChange = (nextCart: CartItem[]) => {
+    const hasPowerInCart = nextCart.some((item) => hasProductEyePower(item.product));
+    const hasCustomerRx = Boolean(
+      selectedCustomerId && customers.find((c) => c.id === selectedCustomerId)?.prescription
+    );
+    if (!hasPowerInCart && !hasCustomerRx) {
+      setAttachRx(false);
     }
   };
 
   const updateCartQty = (productId: string, delta: number) => {
-    setCart((prev) =>
-      prev
+    setCart((prev) => {
+      const next = prev
         .map((item) => {
           if (item.product.id !== productId) return item;
           const nextQty = item.quantity + delta;
@@ -165,8 +296,10 @@ export const BillingPosView: React.FC<BillingPosViewProps> = ({
           if (nextQty > item.product.stock) return item;
           return { ...item, quantity: nextQty };
         })
-        .filter(Boolean) as CartItem[]
-    );
+        .filter(Boolean) as CartItem[];
+      syncRxAfterCartChange(next);
+      return next;
+    });
   };
 
   const updateCartLens = (productId: string, lensLabel: string) => {
@@ -186,34 +319,34 @@ export const BillingPosView: React.FC<BillingPosViewProps> = ({
   };
 
   const removeFromCart = (productId: string) => {
-    setCart((prev) => prev.filter((item) => item.product.id !== productId));
+    setCart((prev) => {
+      const next = prev.filter((item) => item.product.id !== productId);
+      syncRxAfterCartChange(next);
+      return next;
+    });
   };
 
   // Financial Calculations
   const calculations = useMemo(() => {
     let subtotal = 0;
     let itemLevelDiscounts = 0;
-    let totalGst = 0;
 
     cart.forEach((item) => {
       if (!item || !item.product) return;
       const unitCombined = item.product.price + item.lensUpgradePrice;
       const grossLine = unitCombined * item.quantity;
-      const netLine = Math.max(0, grossLine - item.itemDiscount);
       subtotal += grossLine;
       itemLevelDiscounts += item.itemDiscount;
-      totalGst += (netLine * item.product.gstRate) / 100;
     });
 
-    // GST is strictly calculated on products & lenses and does NOT change when Staff Discount is applied
-    const totalGstRounded = Math.round(totalGst);
-    const cgst = Math.round(totalGstRounded / 2);
-    const sgst = totalGstRounded - cgst;
+    subtotal = Math.round(subtotal);
+    const taxableAmount = Math.max(0, subtotal - itemLevelDiscounts);
+    const totalGst = Math.round((taxableAmount * customGstRate) / 100);
+    const cgst = Math.round(totalGst / 2);
+    const sgst = totalGst - cgst;
 
     const totalDiscount = itemLevelDiscounts + extraBillDiscount;
-
-    // Staff Discount is subtracted directly from the Grand Total (Subtotal + GST - Staff Discount)
-    const netBeforeStaffDiscount = Math.max(0, subtotal - itemLevelDiscounts) + cgst + sgst;
+    const netBeforeStaffDiscount = taxableAmount + totalGst;
     const grandTotal = Math.max(0, Math.round(netBeforeStaffDiscount - extraBillDiscount));
 
     return {
@@ -221,11 +354,12 @@ export const BillingPosView: React.FC<BillingPosViewProps> = ({
       itemLevelDiscounts,
       extraBillDiscount,
       totalDiscount,
+      totalGst,
       cgst,
       sgst,
       grandTotal,
     };
-  }, [cart, extraBillDiscount]);
+  }, [cart, extraBillDiscount, customGstRate]);
 
   const parsedAdvance =
     advancePaidInput.trim() === ''
@@ -242,23 +376,18 @@ export const BillingPosView: React.FC<BillingPosViewProps> = ({
   const handleCheckout = () => {
     if (cart.length === 0) return;
 
-    const customerName = isNewWalkIn
-      ? walkInName.trim() || 'Walk-In Customer'
-      : activeCustomer?.name || 'Walk-In Customer';
-    const cleanWalkDigits = walkInPhone.replace(/\D/g, '').slice(0, 10);
-    const customerPhone = isNewWalkIn
-      ? (cleanWalkDigits.length === 10 ? `+91 ${cleanWalkDigits}` : (cleanWalkDigits ? `+91 ${cleanWalkDigits}` : '+91 90000 00000'))
-      : activeCustomer?.phone || '+91 90000 00000';
+    const customerName = customerNameInput.trim() || 'Walk-In Customer';
+    const cleanDigits = customerPhoneInput.replace(/\D/g, '').slice(0, 10);
+    const customerPhone = cleanDigits ? `+91 ${cleanDigits}` : '+91 90000 00000';
 
-    const deliveryDate = new Date(
-      Date.now() + settings.defaultLabDays * 24 * 60 * 60 * 1000
-    )
-      .toISOString()
-      .slice(0, 10);
+    const isExistingCust = Boolean(
+      selectedCustomerId && customers.some((c) => c.id === selectedCustomerId)
+    );
+    const finalCustId = isExistingCust ? selectedCustomerId : `cust-${Date.now()}`;
 
     onCompleteSale(
       {
-        customerId: isNewWalkIn ? `cust-${Date.now()}` : selectedCustomerId,
+        customerId: finalCustId,
         customerName,
         customerPhone,
         items: cart.map((c) => ({
@@ -272,7 +401,7 @@ export const BillingPosView: React.FC<BillingPosViewProps> = ({
           lensUpgradeLabel: c.lensUpgradeLabel,
           lensUpgradePrice: c.lensUpgradePrice,
           discount: c.itemDiscount,
-          gstRate: c.product.gstRate,
+          gstRate: customGstRate,
           lineTotal:
             (c.product.price + c.lensUpgradePrice) * c.quantity - c.itemDiscount,
         })),
@@ -285,24 +414,29 @@ export const BillingPosView: React.FC<BillingPosViewProps> = ({
         amountPaid: parsedAdvance,
         balanceDue,
         paymentMethod,
-        orderStatus,
-        deliveryDate: orderStatus !== 'Completed' ? deliveryDate : undefined,
+        orderStatus: 'Completed',
+        deliveryDate: undefined,
         staffName,
       },
-      isNewWalkIn && walkInName.trim()
+      !isExistingCust && customerNameInput.trim()
         ? {
-            name: walkInName.trim(),
-            phone: (walkInPhone.replace(/\D/g, '').slice(0, 10) ? `+91 ${walkInPhone.replace(/\D/g, '').slice(0, 10)}` : '+91 90000 00000'),
+            name: customerName,
+            phone: customerPhone,
             email: '',
             prescription: attachRx ? rxData : undefined,
           }
         : undefined
     );
 
-    // Clear cart after billing
+    // Clear cart & fields after billing
     setCart([]);
     setExtraBillDiscount(0);
     setAdvancePaidInput('');
+    setCustomerNameInput('');
+    setCustomerPhoneInput('');
+    setSelectedCustomerId('');
+    setAttachRx(false);
+    setRxData(DEFAULT_RX);
   };
 
   const categories: (EyewearCategory | 'All')[] = [
@@ -313,40 +447,58 @@ export const BillingPosView: React.FC<BillingPosViewProps> = ({
     'Lenses & Care',
   ];
 
+  const totalCartCount = cart.reduce((s, i) => s + i.quantity, 0);
+
   return (
     <div className="space-y-4">
-      {/* Mobile-Only Tab Switcher (Catalog vs Active Bill) */}
-      <div className="lg:hidden flex items-center p-1 bg-slate-200/90 rounded-xl text-xs font-semibold select-none shadow-xs">
-        <button
-          type="button"
-          onClick={() => setMobileTab('catalog')}
-          className={`flex-1 py-2.5 text-center rounded-lg transition-all cursor-pointer ${
-            mobileTab === 'catalog'
-              ? 'bg-white text-slate-900 shadow-xs font-bold'
-              : 'text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          👓 Catalog ({filteredProducts.length})
-        </button>
-        <button
-          type="button"
-          onClick={() => setMobileTab('cart')}
-          className={`flex-1 py-2.5 text-center rounded-lg transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-            mobileTab === 'cart'
-              ? 'bg-slate-900 text-white shadow-xs font-bold'
-              : 'text-slate-600 hover:text-slate-900'
-          }`}
-        >
-          <span>🧾 Bill ({cart.reduce((s, i) => s + i.quantity, 0)})</span>
-          {cart.length > 0 && (
-            <span className="font-mono text-amber-400">· {fmt(calculations.grandTotal)}</span>
-          )}
-        </button>
+      {/* Top Tab Bar: Product Catalog vs Counter Bill */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200">
+        <div className="flex items-center gap-2 p-1.5 bg-slate-200/90 rounded-xl text-xs sm:text-sm font-semibold select-none shadow-xs w-full sm:w-auto">
+          <button
+            type="button"
+            onClick={() => setActiveTab('catalog')}
+            className={`flex-1 sm:flex-none py-2 px-4 text-center rounded-lg transition-all cursor-pointer flex items-center justify-center gap-2 ${
+              activeTab === 'catalog'
+                ? 'bg-white text-slate-900 shadow-xs font-bold'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <Glasses className="w-4 h-4" />
+            <span>Product Catalog ({filteredProducts.length})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('bill')}
+            className={`flex-1 sm:flex-none py-2 px-4 text-center rounded-lg transition-all flex items-center justify-center gap-2 cursor-pointer ${
+              activeTab === 'bill'
+                ? 'bg-slate-900 text-white shadow-xs font-bold'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <Receipt className="w-4 h-4" />
+            <span>Counter Bill ({totalCartCount})</span>
+            {cart.length > 0 && (
+              <span className="font-mono text-amber-400 font-bold">· {fmt(calculations.grandTotal)}</span>
+            )}
+          </button>
+        </div>
+
+        {activeTab === 'catalog' && cart.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setActiveTab('bill')}
+            className="flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold bg-slate-900 text-white hover:bg-slate-800 transition-colors cursor-pointer self-start sm:self-auto shrink-0 shadow-xs"
+          >
+            <span>Proceed to Counter Bill ({totalCartCount} items)</span>
+            <span className="font-mono text-amber-400 font-bold">· {fmt(calculations.grandTotal)}</span>
+            <span>→</span>
+          </button>
+        )}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left Pane (7 cols): Touch Product Selector */}
-        <div className={`lg:col-span-7 space-y-4 ${mobileTab === 'catalog' ? 'block' : 'hidden lg:block'}`}>
+      {/* Tab 1: Product Catalog View */}
+      {activeTab === 'catalog' && (
+        <div className="space-y-4 w-full">
         {/* Search & Category Segmented Bar */}
         <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
           <div className="relative">
@@ -552,69 +704,75 @@ export const BillingPosView: React.FC<BillingPosViewProps> = ({
           </div>
         )}
       </div>
+      )}
 
-      {/* Right Pane (5 cols): Active POS Bill, Prescription Matrix & Checkout */}
-      <div className={`lg:col-span-5 bg-white border border-slate-200 rounded-xl overflow-hidden lg:sticky lg:top-6 ${mobileTab === 'cart' ? 'block' : 'hidden lg:block'}`}>
-        {/* POS Header */}
-        <div className="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
-          <div>
-            <h2 className="text-base font-semibold">Active Optical Counter Bill</h2>
-            <p className="text-xs text-slate-400">
-              Instant GST Calculation · Frame & Rx Lens Fitting
-            </p>
-          </div>
-          {cart.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setCart([])}
-              className="flex items-center gap-1 text-xs text-slate-300 hover:text-white cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              Clear Bill
-            </button>
-          )}
-        </div>
-
-        <div className="p-5 space-y-5 max-h-[calc(100vh-120px)] overflow-y-auto">
-          {/* 1. Customer Selection / Walk-In Input */}
-          <div className="space-y-2.5 pb-4 border-b border-slate-200">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-semibold text-slate-700">
-                Customer & Patient Profile
-              </label>
+      {/* Tab 2: Active POS Counter Bill View */}
+      {activeTab === 'bill' && (
+        <div className="w-full bg-white border border-slate-200 rounded-xl overflow-hidden shadow-xs">
+          {/* POS Header */}
+          <div className="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
+            <div>
+              <h2 className="text-base font-semibold">Active Optical Counter Bill</h2>
+              <p className="text-xs text-slate-400">
+                Instant GST Calculation · Frame &amp; Rx Lens Fitting
+              </p>
+            </div>
+            {(cart.length > 0 || customerNameInput || customerPhoneInput) && (
               <button
                 type="button"
-                onClick={() => setIsNewWalkIn(!isNewWalkIn)}
-                className="flex items-center gap-1 text-xs font-medium text-slate-700 hover:text-slate-950 underline underline-offset-4 cursor-pointer"
+                onClick={handleClearBill}
+                className="flex items-center gap-1.5 text-xs text-slate-300 hover:text-white cursor-pointer"
               >
-                <UserPlus className="w-3.5 h-3.5" />
-                {isNewWalkIn ? 'Select Existing Customer' : 'New Walk-In Customer'}
+                <RotateCcw className="w-3.5 h-3.5" />
+                Clear Bill
               </button>
+            )}
+          </div>
+
+          <div className="p-5 sm:p-6 space-y-6">
+          {/* 1. Customer & Patient Details Card */}
+          <div className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5 space-y-3.5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <label className="text-xs font-bold text-slate-800 uppercase tracking-wider">
+                CUSTOMER &amp; PATIENT DETAILS
+              </label>
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-slate-500 font-medium">Pick saved customer:</span>
+                <select
+                  value={selectedCustomerId}
+                  onChange={(e) => handleSelectCustomer(e.target.value)}
+                  className="px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-slate-900 font-medium text-slate-800"
+                >
+                  <option value="">-- Manual Entry / New Customer --</option>
+                  {customers.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} ({c.phone})
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
 
-            {!isNewWalkIn ? (
-              <select
-                value={selectedCustomerId}
-                onChange={(e) => handleSelectCustomer(e.target.value)}
-                className="w-full px-3 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-slate-900"
-              >
-                {customers.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name} ({c.phone}) {c.prescription ? '· Saved Rx' : ''}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Customer Name <span className="text-rose-500">*</span>
+                </label>
                 <input
                   type="text"
-                  value={walkInName}
-                  onChange={(e) => setWalkInName(e.target.value)}
-                  placeholder="Customer Full Name"
-                  className="px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-slate-900"
+                  required
+                  value={customerNameInput}
+                  onChange={(e) => setCustomerNameInput(e.target.value)}
+                  placeholder="Enter customer name (e.g. Ramesh)"
+                  className="w-full px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-slate-900"
                 />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Mobile Number (10 Digits) <span className="text-rose-500">*</span>
+                </label>
                 <div className="relative">
-                  <span className="absolute left-3 top-1/2 -translate-y-1/2 font-mono text-xs text-slate-500 font-semibold select-none">
+                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 font-mono text-xs text-slate-500 font-semibold select-none">
                     +91
                   </span>
                   <input
@@ -622,8 +780,8 @@ export const BillingPosView: React.FC<BillingPosViewProps> = ({
                     inputMode="numeric"
                     pattern="[0-9]{10}"
                     maxLength={10}
-                    value={walkInPhone.replace(/\D/g, '').slice(0, 10)}
-                    onChange={(e) => setWalkInPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                    value={customerPhoneInput.replace(/\D/g, '').slice(0, 10)}
+                    onChange={(e) => setCustomerPhoneInput(e.target.value.replace(/\D/g, '').slice(0, 10))}
                     onKeyDown={(e) => {
                       if (['Backspace', 'Delete', 'Tab', 'ArrowLeft', 'ArrowRight'].includes(e.key)) return;
                       if (!/^[0-9]$/.test(e.key)) {
@@ -631,41 +789,55 @@ export const BillingPosView: React.FC<BillingPosViewProps> = ({
                       }
                     }}
                     placeholder="98401 23456"
-                    className="w-full pl-11 pr-3 py-2 text-sm font-mono bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-slate-900"
+                    className="w-full pl-11 pr-3.5 py-2 text-sm font-mono bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-slate-900"
                   />
+                </div>
+              </div>
+            </div>
+
+            {/* Amber banner if an eye test order is loaded */}
+            {loadedEyeOrder && (
+              <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-lg space-y-2 mt-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-amber-900 flex items-center gap-1.5">
+                    <Receipt className="w-3.5 h-3.5" />
+                    Loaded Eye Test Order ({loadedEyeOrder.invoiceNumber})
+                  </span>
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-200/80 text-amber-900 uppercase">
+                    LAB FITTING
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 text-xs pt-2 border-t border-amber-200/70">
+                  <div>
+                    <div className="text-slate-500 text-[11px]">Total Bill</div>
+                    <div className="font-bold text-slate-900 font-mono text-sm">{fmt(loadedEyeOrder.grandTotal)}</div>
+                  </div>
+                  <div>
+                    <div className="text-slate-500 text-[11px]">Advance Paid</div>
+                    <div className="font-bold text-emerald-700 font-mono text-sm">{fmt(loadedEyeOrder.amountPaid)}</div>
+                  </div>
+                  <div>
+                    <div className="text-slate-500 text-[11px]">Balance to Collect</div>
+                    <div className="font-bold text-amber-800 font-mono text-sm">{fmt(loadedEyeOrder.balanceDue)}</div>
+                  </div>
                 </div>
               </div>
             )}
           </div>
 
-          {/* 2. Optical Eye Prescription (OD / OS) Toggle & Matrix */}
-          <div className="space-y-3 pb-4 border-b border-slate-200">
-            <div className="flex items-center justify-between">
-              <button
-                type="button"
-                onClick={() => setAttachRx(!attachRx)}
-                className="flex items-center gap-2 text-xs font-semibold text-slate-800 cursor-pointer"
-              >
-                <div
-                  className={`w-4 h-4 rounded flex items-center justify-center border ${
-                    attachRx
-                      ? 'bg-slate-900 border-slate-900 text-white'
-                      : 'border-slate-300 bg-white'
-                  }`}
-                >
-                  {attachRx && <Check className="w-3 h-3" />}
+          {/* 2. Optical Eye Prescription (OD / OS) — shown only when Power Glass has power data or Customer Rx is loaded */}
+          {attachRx && (
+            <div className="space-y-3 pb-4 border-b border-slate-200">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2 text-xs font-semibold text-slate-800">
+                  <Eye className="w-4 h-4 text-slate-600" />
+                  <span>Optical Prescription (OD / OS)</span>
                 </div>
-                <Eye className="w-4 h-4 text-slate-600" />
-                <span>Include Optical Prescription (OD / OS) on Invoice</span>
-              </button>
-              {attachRx && (
                 <span className="text-[11px] font-mono text-slate-500">
                   PD: {rxData.pd}mm
                 </span>
-              )}
-            </div>
+              </div>
 
-            {attachRx && (
               <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 space-y-3">
                 <div className="grid grid-cols-3 gap-2">
                   <div className="col-span-2">
@@ -704,7 +876,7 @@ export const BillingPosView: React.FC<BillingPosViewProps> = ({
                   </div>
                 </div>
 
-                {/* OD / OS Diopter Grid */}
+                {/* OD / OS Diopter Grid (SPH / CYL / AXIS) */}
                 <div className="overflow-x-auto">
                   <table className="w-full text-xs font-mono">
                     <thead>
@@ -713,7 +885,6 @@ export const BillingPosView: React.FC<BillingPosViewProps> = ({
                         <th className="py-1 text-center">SPH</th>
                         <th className="py-1 text-center">CYL</th>
                         <th className="py-1 text-center">AXIS</th>
-                        <th className="py-1 text-center">ADD</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200/60">
@@ -721,7 +892,7 @@ export const BillingPosView: React.FC<BillingPosViewProps> = ({
                         <td className="py-1.5 font-sans font-semibold text-slate-800 pr-2">
                           OD (R)
                         </td>
-                        {(['sph', 'cyl', 'axis', 'add'] as const).map((field) => (
+                        {(['sph', 'cyl', 'axis'] as const).map((field) => (
                           <td key={field} className="p-1">
                             <input
                               type="text"
@@ -732,7 +903,8 @@ export const BillingPosView: React.FC<BillingPosViewProps> = ({
                                   rightEye: { ...rxData.rightEye, [field]: e.target.value },
                                 })
                               }
-                              placeholder={field === "axis" ? "0" : "0.00"} className="w-full px-1.5 py-1 text-center bg-white border border-slate-200 rounded text-xs font-mono"
+                              placeholder={field === 'axis' ? '0' : '0.00'}
+                              className="w-full px-1.5 py-1 text-center bg-white border border-slate-200 rounded text-xs font-mono"
                             />
                           </td>
                         ))}
@@ -741,7 +913,7 @@ export const BillingPosView: React.FC<BillingPosViewProps> = ({
                         <td className="py-1.5 font-sans font-semibold text-slate-800 pr-2">
                           OS (L)
                         </td>
-                        {(['sph', 'cyl', 'axis', 'add'] as const).map((field) => (
+                        {(['sph', 'cyl', 'axis'] as const).map((field) => (
                           <td key={field} className="p-1">
                             <input
                               type="text"
@@ -752,6 +924,7 @@ export const BillingPosView: React.FC<BillingPosViewProps> = ({
                                   leftEye: { ...rxData.leftEye, [field]: e.target.value },
                                 })
                               }
+                              placeholder={field === 'axis' ? '0' : '0.00'}
                               className="w-full px-1.5 py-1 text-center bg-white border border-slate-200 rounded text-xs font-mono"
                             />
                           </td>
@@ -761,21 +934,37 @@ export const BillingPosView: React.FC<BillingPosViewProps> = ({
                   </table>
                 </div>
               </div>
-            )}
-          </div>
+            </div>
+          )}
 
           {/* 3. Cart Line Items */}
           <div className="space-y-3 pb-4 border-b border-slate-200">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-700">
-                Eyewear & Lens Line Items ({cart.reduce((s, i) => s + i.quantity, 0)})
+              <span className="text-xs font-bold text-slate-800 uppercase tracking-wider">
+                EYEWEAR &amp; LENS LINE ITEMS ({totalCartCount})
               </span>
-              <span className="text-xs text-slate-500">Tap item card on left to add</span>
+              <button
+                type="button"
+                onClick={() => setActiveTab('catalog')}
+                className="text-xs font-semibold text-blue-600 hover:text-blue-800 cursor-pointer"
+              >
+                + Add more products
+              </button>
             </div>
 
             {cart.length === 0 ? (
-              <div className="py-8 text-center bg-slate-50 border border-dashed border-slate-200 rounded-lg text-xs text-slate-500">
-                No eyewear frames or lenses in bill yet. Tap any product on the left to add.
+              <div className="py-8 text-center bg-slate-50/70 border border-dashed border-slate-200 rounded-xl space-y-3">
+                <p className="text-xs text-slate-500">
+                  No eyewear frames or lenses in bill yet.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('catalog')}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-slate-900 text-white hover:bg-slate-800 transition-colors cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Open Product Catalog
+                </button>
               </div>
             ) : (
               <div className="space-y-3">
@@ -853,11 +1042,11 @@ export const BillingPosView: React.FC<BillingPosViewProps> = ({
             )}
           </div>
 
-          {/* 4. Payment Mode, Order Stage & Discount */}
+          {/* 4. Discount, Payment Mode & Advance (when items loaded) */}
           <div className="space-y-3 pb-4 border-b border-slate-200">
-            <div className="grid grid-cols-2 gap-3">
+            <div className={`grid grid-cols-1 ${cart.length > 0 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-4`}>
               <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                   Staff Discount ({settings.currencySymbol})
                 </label>
                 <input
@@ -865,61 +1054,45 @@ export const BillingPosView: React.FC<BillingPosViewProps> = ({
                   min={0}
                   value={extraBillDiscount || ''}
                   onChange={(e) => setExtraBillDiscount(Math.max(0, Number(e.target.value) || 0))}
-                  placeholder="0"
-                  className="w-full px-3 py-2 text-sm font-mono bg-slate-50 border border-slate-200 rounded-lg"
+                  placeholder="000"
+                  className="w-full px-3.5 py-2 text-sm font-mono bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-slate-900"
                 />
               </div>
+              {cart.length > 0 && (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Advance / Paid Now ({settings.currencySymbol})
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={calculations.grandTotal}
+                    value={advancePaidInput}
+                    onChange={(e) => setAdvancePaidInput(e.target.value)}
+                    placeholder={`${calculations.grandTotal} (Full)`}
+                    className="w-full px-3.5 py-2 text-sm font-mono bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-slate-900"
+                  />
+                </div>
+              )}
               <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">
-                  Advance / Paid Now ({settings.currencySymbol})
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  max={calculations.grandTotal}
-                  value={advancePaidInput}
-                  onChange={(e) => setAdvancePaidInput(e.target.value)}
-                  placeholder={`${calculations.grandTotal} (Full)`}
-                  className="w-full px-3 py-2 text-sm font-mono bg-slate-50 border border-slate-200 rounded-lg"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                   Payment Method
                 </label>
                 <select
                   value={paymentMethod}
                   onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
-                  className="w-full px-3 py-2 text-xs font-medium bg-slate-50 border border-slate-200 rounded-lg"
+                  className="w-full px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-slate-900"
                 >
-                  <option value="UPI / QR">UPI / QR Scan</option>
-                  <option value="Card">Credit / Debit Card</option>
                   <option value="Cash">Cash Counter</option>
-                  <option value="Split Payment">Split Payment</option>
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">
-                  Order Handover Status
-                </label>
-                <select
-                  value={orderStatus}
-                  onChange={(e) => setOrderStatus(e.target.value as OrderStatus)}
-                  className="w-full px-3 py-2 text-xs font-medium bg-slate-50 border border-slate-200 rounded-lg"
-                >
-                  <option value="Completed">Instant Counter Delivery</option>
-                  <option value="Lab Fitting">Send to Optical Lab</option>
-                  <option value="Ready for Pickup">Ready for Pickup</option>
+                  <option value="UPI / QR">UPI</option>
+                  <option value="Card">Credit</option>
                 </select>
               </div>
             </div>
           </div>
 
           {/* 5. Bill Summary & Complete CTA */}
-          <div className="space-y-2 text-sm">
+          <div className="space-y-2.5 text-sm">
             <div className="flex justify-between text-slate-600 text-xs">
               <span>Subtotal (Frames + Lenses)</span>
               <span className="font-mono">{fmt(calculations.subtotal)}</span>
@@ -930,10 +1103,23 @@ export const BillingPosView: React.FC<BillingPosViewProps> = ({
                 <span className="font-mono">-{fmt(calculations.itemLevelDiscounts)}</span>
               </div>
             )}
-            <div className="flex justify-between text-slate-500 text-xs">
-              <span>GST (CGST + SGST)</span>
-              <span className="font-mono">
-                {fmt(calculations.cgst + calculations.sgst)}
+            <div className="flex justify-between items-center text-slate-600 text-xs">
+              <div className="flex items-center gap-2.5">
+                <span>GST (CGST + SGST)</span>
+                <div className="relative inline-flex items-center">
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={customGstRate}
+                    onChange={(e) => setCustomGstRate(Math.max(0, Number(e.target.value) || 0))}
+                    className="w-16 px-2 py-0.5 text-xs font-mono font-bold bg-white border border-slate-300 rounded text-center pr-5 focus:outline-none focus:border-slate-900"
+                  />
+                  <span className="absolute right-2 text-[11px] text-slate-500 font-semibold select-none">%</span>
+                </div>
+              </div>
+              <span className="font-mono text-slate-800">
+                {fmt(calculations.totalGst)}
               </span>
             </div>
             {extraBillDiscount > 0 && (
@@ -957,7 +1143,7 @@ export const BillingPosView: React.FC<BillingPosViewProps> = ({
               type="button"
               disabled={cart.length === 0}
               onClick={handleCheckout}
-              className="w-full mt-3 py-3.5 px-5 rounded-xl text-sm font-semibold bg-slate-900 text-white hover:bg-slate-800 disabled:bg-slate-200 disabled:text-slate-400 transition-colors flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full mt-3 py-3.5 px-5 rounded-xl text-sm font-semibold bg-slate-900 text-white hover:bg-slate-800 disabled:bg-slate-200 disabled:text-slate-400 transition-colors flex items-center justify-center gap-2 cursor-pointer shadow-xs"
             >
               <Receipt className="w-4 h-4" />
               Generate Optical Tax Invoice ({fmt(calculations.grandTotal)})
@@ -965,20 +1151,19 @@ export const BillingPosView: React.FC<BillingPosViewProps> = ({
           </div>
         </div>
       </div>
+      )}
 
-      </div>
-
-      {/* Mobile Floating Cart Summary Button */}
-      {cart.length > 0 && mobileTab === 'catalog' && (
-        <div className="lg:hidden fixed bottom-4 inset-x-3 z-30">
+      {/* Floating Proceed to Bill Button when on Catalog */}
+      {cart.length > 0 && activeTab === 'catalog' && (
+        <div className="fixed bottom-5 inset-x-4 sm:right-8 sm:left-auto z-30">
           <button
             type="button"
-            onClick={() => setMobileTab('cart')}
-            className="w-full bg-slate-900 text-white px-4 py-3 rounded-xl shadow-xl flex items-center justify-between border border-slate-800 cursor-pointer"
+            onClick={() => setActiveTab('bill')}
+            className="w-full sm:w-auto bg-slate-900 text-white px-5 py-3 rounded-xl shadow-xl flex items-center justify-between sm:justify-start gap-4 border border-slate-800 cursor-pointer hover:bg-slate-800 transition-colors"
           >
             <div className="flex items-center gap-2">
-              <span className="bg-amber-400 text-slate-950 font-mono font-bold text-xs px-2 py-0.5 rounded-full">
-                {cart.reduce((s, i) => s + i.quantity, 0)} Items
+              <span className="bg-amber-400 text-slate-950 font-mono font-bold text-xs px-2.5 py-0.5 rounded-full">
+                {totalCartCount} Items
               </span>
               <span className="text-xs text-slate-300">Total:</span>
               <span className="text-sm font-bold font-mono text-white">
@@ -986,7 +1171,7 @@ export const BillingPosView: React.FC<BillingPosViewProps> = ({
               </span>
             </div>
             <span className="text-xs font-semibold text-amber-300 flex items-center gap-1">
-              Checkout & Rx →
+              Proceed to Counter Bill →
             </span>
           </button>
         </div>

@@ -98,7 +98,14 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
 
             <button
               type="button"
-              onClick={() => window.print()}
+              onClick={() => {
+                if (onUpdateStatus && invoice.orderStatus === 'Lab Fitting') {
+                  onUpdateStatus(invoice.id, 'Completed', false);
+                  setTimeout(() => window.print(), 60);
+                } else {
+                  window.print();
+                }
+              }}
               className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer whitespace-nowrap shrink-0 shadow-xs"
             >
               <Printer className="w-3.5 h-3.5 text-slate-800" />
@@ -383,7 +390,6 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                           <th className="py-1 font-medium text-right">SPH</th>
                           <th className="py-1 font-medium text-right">CYL</th>
                           <th className="py-1 font-medium text-right">AXIS</th>
-                          <th className="py-1 font-medium text-right">ADD</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-200/70">
@@ -392,14 +398,12 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                           <td className="py-1.5 text-right">{invoice.prescription.rightEye.sph}</td>
                           <td className="py-1.5 text-right">{invoice.prescription.rightEye.cyl}</td>
                           <td className="py-1.5 text-right">{invoice.prescription.rightEye.axis}°</td>
-                          <td className="py-1.5 text-right">{invoice.prescription.rightEye.add}</td>
                         </tr>
                         <tr>
                           <td className="py-1.5 font-sans font-medium text-slate-800">OS (Left)</td>
                           <td className="py-1.5 text-right">{invoice.prescription.leftEye.sph}</td>
                           <td className="py-1.5 text-right">{invoice.prescription.leftEye.cyl}</td>
                           <td className="py-1.5 text-right">{invoice.prescription.leftEye.axis}°</td>
-                          <td className="py-1.5 text-right">{invoice.prescription.leftEye.add}</td>
                         </tr>
                       </tbody>
                     </table>

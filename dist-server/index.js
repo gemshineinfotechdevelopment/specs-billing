@@ -205,7 +205,16 @@ var DataStore = class {
         ]);
         this.data.products = mongoProds || [];
         this.data.customers = mongoCusts || [];
-        this.data.invoices = mongoInvs || [];
+        this.data.invoices = (mongoInvs || []).map((inv) => {
+          if (inv.invoiceNumber === "LUM-2026-1041") {
+            return { ...inv, invoiceNumber: "1001" };
+          }
+          return inv;
+        });
+        if (this.isMongoConnected) {
+          InvoiceModel.updateOne({ invoiceNumber: "LUM-2026-1041" }, { $set: { invoiceNumber: "1001" } }).catch(() => {
+          });
+        }
         if (settingsDoc) {
           const sObj = settingsDoc.toObject();
           delete sObj._id;
@@ -238,7 +247,9 @@ var DataStore = class {
         return {
           products: Array.isArray(parsed.products) ? parsed.products : [],
           customers: Array.isArray(parsed.customers) ? parsed.customers : [],
-          invoices: Array.isArray(parsed.invoices) ? parsed.invoices : [],
+          invoices: Array.isArray(parsed.invoices) ? parsed.invoices.map(
+            (inv) => inv.invoiceNumber === "LUM-2026-1041" ? { ...inv, invoiceNumber: "1001" } : inv
+          ) : [],
           settings: parsed.settings || DEFAULT_SETTINGS
         };
       }
@@ -436,7 +447,13 @@ var DataStore = class {
     return this.data.invoices.find((i) => i.id === id);
   }
   async addInvoice(invoiceData, newCustomerData) {
-    const nextNumber = 1040 + this.data.invoices.length + 1;
+    const existingNumbers = new Set(this.data.invoices.map((inv) => String(inv.invoiceNumber).trim()));
+    const pureNumeric = this.data.invoices.map((inv) => parseInt(String(inv.invoiceNumber).trim(), 10)).filter((n) => !isNaN(n) && n >= 1e3);
+    let next = pureNumeric.length > 0 ? Math.max(...pureNumeric) + 1 : 1001;
+    while (existingNumbers.has(String(next))) {
+      next++;
+    }
+    const nextInvoiceNumber = String(next);
     const nowStr = (/* @__PURE__ */ new Date()).toLocaleString("en-IN", {
       year: "numeric",
       month: "2-digit",
@@ -447,7 +464,7 @@ var DataStore = class {
     const newInvoice = {
       ...invoiceData,
       id: invoiceData.id || `inv-${Date.now()}-${Math.floor(Math.random() * 1e3)}`,
-      invoiceNumber: invoiceData.invoiceNumber || `${this.data.settings.invoicePrefix}${nextNumber}`,
+      invoiceNumber: invoiceData.invoiceNumber || nextInvoiceNumber,
       createdAt: invoiceData.createdAt || nowStr
     };
     newInvoice.items.forEach((sold) => {

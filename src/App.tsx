@@ -51,8 +51,40 @@ try {
   localStorage.removeItem('luminaoptic_invoices_v1');
 } catch {}
 
+export const generateNextInvoiceNumber = (existingInvoices: { invoiceNumber: string }[]): string => {
+  const existingNumbers = new Set(existingInvoices.map((inv) => String(inv.invoiceNumber).trim()));
+  const pureNumeric = existingInvoices
+    .map((inv) => parseInt(String(inv.invoiceNumber).trim(), 10))
+    .filter((n) => !isNaN(n) && n >= 1000);
+
+  let next = pureNumeric.length > 0 ? Math.max(...pureNumeric) + 1 : 1001;
+  while (existingNumbers.has(String(next))) {
+    next++;
+  }
+  return String(next);
+};
+
 export default function App() {
-  const [activeNav, setActiveNav] = useState<NavSection>('dashboard');
+  const [activeNav, setActiveNav] = useState<NavSection>(() => {
+    try {
+      const saved = localStorage.getItem('luminaoptic_active_nav') as NavSection;
+      if (
+        saved &&
+        ['dashboard', 'pos', 'products', 'customers', 'invoices', 'reports', 'settings'].includes(
+          saved
+        )
+      ) {
+        return saved;
+      }
+    } catch {}
+    return 'dashboard';
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('luminaoptic_active_nav', activeNav);
+    } catch {}
+  }, [activeNav]);
   const [posCategoryFilter, setPosCategoryFilter] = useState<EyewearCategory | 'All'>('All');
   const [posCustomerId, setPosCustomerId] = useState<string | null>(null);
   const [productsInitialFilter, setProductsInitialFilter] = useState<'all' | 'low'>('all');
@@ -92,7 +124,11 @@ export default function App() {
       const saved = localStorage.getItem(STORAGE_KEYS.invoices);
       if (saved) {
         const parsed = JSON.parse(saved);
-        return Array.isArray(parsed) ? parsed : [];
+        if (Array.isArray(parsed)) {
+          return parsed.map((inv: any) =>
+            inv.invoiceNumber === 'LUM-2026-1041' ? { ...inv, invoiceNumber: '1001' } : inv
+          );
+        }
       }
       return [];
     } catch {
@@ -156,7 +192,13 @@ export default function App() {
         ]);
         if (prodsRes?.data) setProducts(prodsRes.data);
         if (custsRes?.data) setCustomers(custsRes.data);
-        if (invsRes?.data) setInvoices(invsRes.data);
+        if (invsRes?.data) {
+          setInvoices(
+            invsRes.data.map((inv: any) =>
+              inv.invoiceNumber === 'LUM-2026-1041' ? { ...inv, invoiceNumber: '1001' } : inv
+            )
+          );
+        }
         if (settsRes?.data) setSettings(settsRes.data);
       }
     } catch {
@@ -187,6 +229,10 @@ export default function App() {
       setPosCategoryFilter(preselectCategory);
     } else if (section === 'pos') {
       setPosCategoryFilter('All');
+    }
+
+    if (section === 'pos') {
+      setPosCustomerId(null);
     }
 
     if (section === 'products' && filter === 'low') {
@@ -230,16 +276,19 @@ export default function App() {
     let finalInvoice: SalesInvoice;
 
     if (existingLabInv) {
-      // Transition the existing Lab Fitting invoice to Completed with final POS bill data
+      // Save updated POS bill data, keeping orderStatus as 'Lab Fitting' until Print Receipt is clicked
       finalInvoice = {
         ...existingLabInv,
         ...invoiceData,
         id: existingLabInv.id,
         invoiceNumber: existingLabInv.invoiceNumber,
         createdAt: existingLabInv.createdAt,
-        orderStatus: 'Completed',
+        orderStatus: 'Lab Fitting',
         amountPaid: invoiceData.amountPaid ?? invoiceData.grandTotal,
-        balanceDue: invoiceData.balanceDue !== undefined ? invoiceData.balanceDue : Math.max(0, invoiceData.grandTotal - (invoiceData.amountPaid ?? invoiceData.grandTotal)),
+        balanceDue:
+          invoiceData.balanceDue !== undefined
+            ? invoiceData.balanceDue
+            : Math.max(0, invoiceData.grandTotal - (invoiceData.amountPaid ?? invoiceData.grandTotal)),
         paymentMethod: invoiceData.paymentMethod || existingLabInv.paymentMethod,
         items: invoiceData.items,
         subtotal: invoiceData.subtotal,
@@ -250,24 +299,27 @@ export default function App() {
         prescription: invoiceData.prescription || existingLabInv.prescription,
       };
 
-      // 1. Update invoice in local state
+      // 1. Update invoice in local state (remains Lab Fitting until printed)
       setInvoices((prev) =>
         prev.map((inv) => (inv.id === existingLabInv.id ? finalInvoice : inv))
       );
 
-      // 2. Persist update and status change to server
+      // 2. Persist updated invoice fields to server
       api.updateInvoice(existingLabInv.id, finalInvoice).catch(console.warn);
-      api.updateInvoiceStatus(existingLabInv.id, 'Completed', true).catch(console.warn);
     } else {
-      const nextNumber = 1040 + invoices.length + 1;
+      const nextInvNum = generateNextInvoiceNumber(invoices);
+      const paid = invoiceData.amountPaid ?? invoiceData.grandTotal;
       finalInvoice = {
         ...invoiceData,
         id: `inv-${Date.now()}`,
-        invoiceNumber: `${settings.invoicePrefix}${nextNumber}`,
+        invoiceNumber: nextInvNum,
         createdAt: nowStr,
         orderStatus: 'Completed',
-        amountPaid: invoiceData.amountPaid ?? invoiceData.grandTotal,
-        balanceDue: 0,
+        amountPaid: paid,
+        balanceDue:
+          invoiceData.balanceDue !== undefined
+            ? invoiceData.balanceDue
+            : Math.max(0, invoiceData.grandTotal - paid),
       };
 
       // 1. Prepend new invoice
@@ -277,14 +329,17 @@ export default function App() {
       api.createInvoice(finalInvoice, newCustomerData).catch(console.warn);
     }
 
-    // 3. Deduct sold quantities from product stock
+    // 3. Deduct sold quantities from product stock (skip items already on existingLabInv)
     setProducts((prev) =>
       prev.map((prod) => {
         const soldItem = invoiceData.items.find((i) => i.productId === prod.id);
         if (!soldItem) return prod;
+        const prevLabQty = existingLabInv?.items.find((i) => i.productId === prod.id)?.quantity || 0;
+        const deltaQty = Math.max(0, soldItem.quantity - prevLabQty);
+        if (deltaQty === 0) return prod;
         return {
           ...prod,
-          stock: Math.max(0, prod.stock - soldItem.quantity),
+          stock: Math.max(0, prod.stock - deltaQty),
         };
       })
     );
@@ -301,22 +356,28 @@ export default function App() {
       setCustomers((prev) => [createdCustomer, ...prev]);
     } else {
       setCustomers((prev) =>
-        prev.map((c) =>
-          c.id === invoiceData.customerId
-            ? {
-                ...c,
-                lastVisit: todayIso,
-                totalSpent: c.totalSpent + invoiceData.grandTotal,
-                ordersCount: existingLabInv ? c.ordersCount : c.ordersCount + 1,
-                prescription: invoiceData.prescription || c.prescription,
-              }
-            : c
-        )
+        prev.map((c) => {
+          if (c.id !== invoiceData.customerId) return c;
+          const updatedCustomer: Customer = {
+            ...c,
+            lastVisit: todayIso,
+            totalSpent: existingLabInv
+              ? Math.max(0, c.totalSpent - existingLabInv.grandTotal + invoiceData.grandTotal)
+              : c.totalSpent + invoiceData.grandTotal,
+            ordersCount: existingLabInv ? c.ordersCount : c.ordersCount + 1,
+            prescription: invoiceData.prescription || c.prescription,
+          };
+          if (existingLabInv) {
+            api.updateCustomer(updatedCustomer).catch(console.warn);
+          }
+          return updatedCustomer;
+        })
       );
     }
 
     // 5. Open Printable Tax Invoice Modal immediately with the active format
     setActiveInvoiceModal(finalInvoice);
+    setPosCustomerId(null);
   };
 
   const handleUpdateInvoiceStatus = async (
@@ -446,12 +507,11 @@ export default function App() {
     // 2. Automatically create Sales Invoice with 'Lab Fitting' order status and save to backend database
     if (newCust.prescription || enteredAmount > 0) {
       const rxLensName = newCust.prescription?.lensType || 'Single Vision Anti-Glare';
-      const nextInvNum = `${settings.invoicePrefix}${1040 + invoices.length + 1}`;
-      const gstRate = settings.defaultGstRate || 12;
-      const subtotal = Math.round(enteredAmount / (1 + gstRate / 100));
-      const totalTax = enteredAmount - subtotal;
-      const cgst = Math.round(totalTax / 2);
-      const sgst = totalTax - cgst;
+      const nextInvNum = generateNextInvoiceNumber(invoices);
+      const gstRate = 0;
+      const subtotal = enteredAmount;
+      const cgst = 0;
+      const sgst = 0;
 
       const labInvoice: SalesInvoice = {
         id: `inv-${Date.now()}`,
@@ -468,7 +528,7 @@ export default function App() {
             category: 'Power Glasses',
             hsnCode: '90031100',
             quantity: orderQty,
-            unitPrice: Math.round(subtotal / orderQty),
+            unitPrice: orderQty > 0 ? enteredAmount / orderQty : enteredAmount,
             lensUpgradeLabel: rxLensName,
             lensUpgradePrice: 0,
             discount: 0,
@@ -739,6 +799,7 @@ export default function App() {
               key={`${posCategoryFilter}-${posCustomerId || 'default'}`}
               products={products}
               customers={customers}
+              invoices={invoices}
               settings={settings}
               initialCategory={posCategoryFilter}
               preselectedCustomerId={posCustomerId}

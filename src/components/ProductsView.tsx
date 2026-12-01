@@ -17,7 +17,7 @@ export const generateNextSequentialSku = (existingProducts: Product[]): string =
 };
 
 import React, { useState, useMemo } from 'react';
-import { Search, Plus, Edit3, Trash2, X, AlertTriangle, Glasses } from 'lucide-react';
+import { Search, Plus, Edit3, Trash2, X, AlertTriangle, Glasses, Eye, Package } from 'lucide-react';
 import { Product, EyewearCategory, StoreSettings } from '../types';
 
 interface ProductsViewProps {
@@ -45,6 +45,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   const [stockFilter, setStockFilter] = useState<'all' | 'low'>(initialFilter);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
+  const [viewingProduct, setViewingProduct] = useState<Product | null>(null);
 
   React.useEffect(() => {
     if (!editingProduct) {
@@ -154,16 +155,16 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       name: name.trim(),
       brand: brand.trim() || 'House Brand',
       category,
-      frameMaterial: frameMaterial.trim() || 'Acetate',
+      frameMaterial: editingProduct?.frameMaterial || 'Alloy',
       frameShape: frameShape.trim() || 'Standard',
-      lensFeature: lensFeature.trim() || (isPowerGlasses ? 'Single Vision Anti-Glare' : 'Polarized UV400'),
+      lensFeature: editingProduct?.lensFeature || (isPowerGlasses ? 'Power Lens' : 'Standard UV'),
       price: Math.max(0, Number(price) || 0),
-      costPrice: Math.max(0, Number(costPrice) || 0),
-      gstRate: Number(gstRate) || settings.defaultGstRate || 12,
+      costPrice: editingProduct?.costPrice || 0,
+      gstRate: Number(gstRate) || settings.defaultGstRate || 0,
       stock: Math.max(0, Number(stock) || 0),
       reorderLevel: editingProduct ? (editingProduct.reorderLevel || settings.defaultLowStockThreshold || 5) : (settings.defaultLowStockThreshold || 5),
       hsnCode: hsnCode.trim() || (isPowerGlasses ? '90031100' : '90041000'),
-      imageUrl: '',
+      imageUrl: editingProduct?.imageUrl || '',
       isUserAdded: true,
       ...(isPowerGlasses && hasPowerValues
         ? {
@@ -171,13 +172,13 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               sph: rightSph.trim() || '0.00',
               cyl: rightCyl.trim() || '0.00',
               axis: rightAxis.trim() || '180',
-              add: rightAdd.trim() || '+0.00',
+              ...(rightAdd.trim() ? { add: rightAdd.trim() } : {}),
             },
             leftEyePower: {
               sph: leftSph.trim() || '0.00',
               cyl: leftCyl.trim() || '0.00',
               axis: leftAxis.trim() || '180',
-              add: leftAdd.trim() || '+0.00',
+              ...(leftAdd.trim() ? { add: leftAdd.trim() } : {}),
             },
           }
         : {}),
@@ -287,10 +288,8 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             <thead>
               <tr className="border-b border-slate-200 text-xs font-semibold text-slate-500 bg-slate-50/70">
                 <th className="py-3.5 px-4">Product / SKU</th>
-                <th className="py-3.5 px-4">Category & Material</th>
-                <th className="py-3.5 px-4">Lens Specification</th>
-                <th className="py-3.5 px-4 text-right">Retail Price</th>
-                <th className="py-3.5 px-4 text-right">GST / HSN</th>
+                <th className="py-3.5 px-4">Category & Shape</th>
+                <th className="py-3.5 px-4 text-right">Selling Price</th>
                 <th className="py-3.5 px-4 text-center">Stock Level</th>
                 <th className="py-3.5 px-4 text-right">Actions</th>
               </tr>
@@ -298,7 +297,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             <tbody className="divide-y divide-slate-200 text-sm">
               {filteredProducts.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-16 text-center text-slate-400 text-xs">
+                  <td colSpan={5} className="py-16 text-center text-slate-400 text-xs">
                     <Glasses className="w-8 h-8 text-slate-300 mx-auto mb-2" />
                     No eyewear products found in catalog. Click &quot;Add New Eyewear Model&quot; to add your first product.
                   </td>
@@ -329,6 +328,11 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                           </div>
                           <div className="text-xs text-slate-500 font-mono">
                             {product.sku} · {product.brand}
+                            {product.category === 'Power Glasses' && (product.rightEyePower?.sph || product.leftEyePower?.sph) && (
+                              <span className="ml-2 inline-flex items-center px-1.5 py-0.5 text-[10px] font-semibold bg-blue-50 text-blue-700 border border-blue-200 rounded">
+                                OD: {product.rightEyePower?.sph || '0.00'} | OS: {product.leftEyePower?.sph || '0.00'}
+                              </span>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -336,19 +340,11 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                     <td className="py-3.5 px-4">
                       <div className="font-medium text-slate-800">{product.category}</div>
                       <div className="text-xs text-slate-500">
-                        {product.frameMaterial} · {product.frameShape}
+                        {product.frameShape || 'Standard'}
                       </div>
-                    </td>
-                    <td className="py-3.5 px-4 text-xs text-slate-600">
-                      {product.lensFeature}
                     </td>
                     <td className="py-3.5 px-4 text-right font-mono">
                       <div className="font-semibold text-slate-900">{fmt(product.price)}</div>
-                      <div className="text-xs text-slate-400">Cost: {fmt(product.costPrice)}</div>
-                    </td>
-                    <td className="py-3.5 px-4 text-right font-mono text-xs text-slate-600">
-                      <div>{product.gstRate}% GST</div>
-                      <div className="text-slate-400">HSN {product.hsnCode}</div>
                     </td>
                     <td className="py-3.5 px-4">
                       <div className="flex flex-col items-center justify-center gap-1">
@@ -388,6 +384,14 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                       <div className="flex items-center justify-end gap-1.5">
                         <button
                           type="button"
+                          onClick={() => setViewingProduct(product)}
+                          className="p-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
+                          title="View Eyewear Details"
+                        >
+                          <Eye className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => openEditModal(product)}
                           className="p-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer"
                           title="Edit Eyewear Details"
@@ -415,11 +419,14 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
       {/* Add / Edit Product Modal */}
       {isModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 overflow-y-auto">
-          <div className="bg-white border border-slate-200 rounded-xl max-w-xl w-full overflow-hidden shadow-xl my-2 sm:my-8 max-h-[92vh] flex flex-col">
+          <div className="bg-white border border-slate-200 rounded-xl max-w-lg w-full overflow-hidden shadow-xl my-2 sm:my-8 max-h-[92vh] flex flex-col">
             <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-4 bg-slate-900 text-white shrink-0">
-              <h2 className="text-base font-semibold">
-                {editingProduct ? 'Edit Eyewear Product' : 'Add New Eyewear Model'}
-              </h2>
+              <div className="flex items-center gap-2.5">
+                <Package className="w-5 h-5 text-amber-400" />
+                <h2 className="text-base font-semibold">
+                  {editingProduct ? 'Edit Product Details' : 'Add New Product to Inventory'}
+                </h2>
+              </div>
               <button
                 type="button"
                 onClick={() => setIsModalOpen(false)}
@@ -430,10 +437,11 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
             </div>
 
             <form onSubmit={handleSave} className="p-4 sm:p-6 space-y-4 overflow-y-auto">
+              {/* Row 1: Category & SKU Code */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Category
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Category <span className="text-rose-500">*</span>
                   </label>
                   <select
                     value={category}
@@ -445,7 +453,7 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                         if (!lensFeature || lensFeature === 'Polarized UV400') setLensFeature('Single Vision Anti-Glare');
                       }
                     }}
-                    className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg font-medium"
+                    className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg font-medium focus:outline-none focus:border-slate-900"
                   >
                     <option value="Sunglasses">Sunglasses</option>
                     <option value="Cooling Glasses">Cooling Glasses</option>
@@ -454,289 +462,186 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
-                    SKU Code
-                  </label>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="block text-xs font-semibold text-slate-700">
+                      SKU Code <span className="text-rose-500">*</span>
+                    </label>
+                    <span className="text-[11px] font-mono text-slate-400">Editable</span>
+                  </div>
                   <input
                     type="text"
                     required
                     value={sku}
                     onChange={(e) => setSku(e.target.value)}
-                    className="w-full px-3 py-2 text-sm font-mono bg-slate-50 border border-slate-200 rounded-lg"
+                    className="w-full px-3 py-2 text-sm font-mono bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-slate-900"
                   />
                 </div>
               </div>
 
-              {/* Power Glasses Eye Power Input Block (Right & Left Eye) */}
-              {category === 'Power Glasses' && (
-                <div className="p-4 rounded-xl bg-blue-50/70 border border-blue-200/80 space-y-3.5 transition-all">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <div className="w-6 h-6 rounded-md bg-blue-600 text-white flex items-center justify-center shrink-0">
-                        <Glasses className="w-3.5 h-3.5" />
-                      </div>
-                      <div>
-                        <h4 className="text-xs font-bold text-blue-950 uppercase tracking-wider">
-                          Power Glasses Lens Prescription (Left & Right Eye Power)
-                        </h4>
-                        
-                      </div>
-                    </div>
-
-                    {/* Copy OD to OS Helper */}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setLeftSph(rightSph);
-                        setLeftCyl(rightCyl);
-                        setLeftAxis(rightAxis);
-                        setLeftAdd(rightAdd);
-                      }}
-                      className="px-2.5 py-1 text-[11px] font-semibold text-blue-700 hover:text-blue-950 bg-blue-100 hover:bg-blue-200 border border-blue-300 rounded-md transition-colors cursor-pointer self-start sm:self-auto shrink-0"
-                      title="Copy Right Eye power values to Left Eye"
-                    >
-                      Copy Right (OD) → Left (OS)
-                    </button>
-                  </div>
-
-                  <div className="flex flex-col gap-3.5">
-                    {/* Right Eye (OD) Input Card */}
-                    <div className="bg-white p-3 rounded-lg border border-blue-200/70 shadow-2xs space-y-2.5">
-                      <div className="flex items-center justify-between border-b border-blue-100 pb-1.5">
-                        <span className="text-xs font-bold text-blue-900 flex items-center gap-1.5">
-                          <span className="w-2 h-2 rounded-full bg-blue-600" />
-                          Right Eye (OD - Oculus Dexter)
-                        </span>
-                        <span className="text-[10px] font-semibold text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded">
-                          OD (Right Eye) 
-                        </span>
-                      </div>
-
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                        <div>
-                          <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                            SPH (Power)
-                          </label>
-                          <input
-                            type="text"
-                            value={rightSph}
-                            onChange={(e) => setRightSph(e.target.value)}
-                            placeholder="0.00"
-                            className="w-full px-2.5 py-1.5 text-xs font-mono bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                            CYL (Cylindrical)
-                          </label>
-                          <input
-                            type="text"
-                            value={rightCyl}
-                            onChange={(e) => setRightCyl(e.target.value)}
-                            placeholder="0.00"
-                            className="w-full px-2.5 py-1.5 text-xs font-mono bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                            AXIS (1-180°)
-                          </label>
-                          <input
-                            type="text"
-                            value={rightAxis}
-                            onChange={(e) => setRightAxis(e.target.value)}
-                            placeholder="0"
-                            className="w-full px-2.5 py-1.5 text-xs font-mono bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                            ADD (Near)
-                          </label>
-                          <input
-                            type="text"
-                            value={rightAdd}
-                            onChange={(e) => setRightAdd(e.target.value)}
-                            placeholder="0.00"
-                            className="w-full px-2.5 py-1.5 text-xs font-mono bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:border-blue-600"
-                          />
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Left Eye (OS) Input Card */}
-                    <div className="bg-white p-3 rounded-lg border border-indigo-200/70 shadow-2xs space-y-2.5">
-                      <div className="flex items-center justify-between border-b border-indigo-100 pb-1.5">
-                        <span className="text-xs font-bold text-indigo-900 flex items-center gap-1.5">
-                          <span className="w-2 h-2 rounded-full bg-indigo-600" />
-                          Left Eye (OS - Oculus Sinister)
-                        </span>
-                        <span className="text-[10px] font-semibold text-indigo-600 bg-indigo-50 px-1.5 py-0.5 rounded">
-                          OS (Left Eye) 
-                        </span>
-                      </div>
-
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                        <div>
-                          <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                            SPH (Power)
-                          </label>
-                          <input
-                            type="text"
-                            value={leftSph}
-                            onChange={(e) => setLeftSph(e.target.value)}
-                            placeholder="0.00"
-                            className="w-full px-2.5 py-1.5 text-xs font-mono bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:border-indigo-600"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                            CYL (Cylindrical)
-                          </label>
-                          <input
-                            type="text"
-                            value={leftCyl}
-                            onChange={(e) => setLeftCyl(e.target.value)}
-                            placeholder="0.00"
-                            className="w-full px-2.5 py-1.5 text-xs font-mono bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:border-indigo-600"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                            AXIS (1-180°)
-                          </label>
-                          <input
-                            type="text"
-                            value={leftAxis}
-                            onChange={(e) => setLeftAxis(e.target.value)}
-                            placeholder="0"
-                            className="w-full px-2.5 py-1.5 text-xs font-mono bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:border-indigo-600"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                            ADD (Near)
-                          </label>
-                          <input
-                            type="text"
-                            value={leftAdd}
-                            onChange={(e) => setLeftAdd(e.target.value)}
-                            placeholder="0.00"
-                            className="w-full px-2.5 py-1.5 text-xs font-mono bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:border-indigo-600"
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              )}
-
+              {/* Row 2: Model Name & Brand Name */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Product Name
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Model Name <span className="text-rose-500">*</span>
                   </label>
                   <input
                     type="text"
                     required
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder="e.g. Classic Polarized Aviator"
-                    className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg"
+                    placeholder="e.g. Aviator Classic, Matte Black Frame"
+                    className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-slate-900"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Brand
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Brand Name <span className="text-rose-500">*</span>
                   </label>
                   <input
                     type="text"
+                    required
                     value={brand}
                     onChange={(e) => setBrand(e.target.value)}
-                    placeholder="e.g. RayOptic"
-                    className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg"
+                    placeholder="e.g. Ray-Ban, Fastrack, House Brand"
+                    className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-slate-900"
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              {/* Row 3: Selling Price & Stock Level */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Frame Material
-                  </label>
-                  <input
-                    type="text"
-                    value={frameMaterial}
-                    onChange={(e) => setFrameMaterial(e.target.value)}
-                    placeholder="e.g. Acetate & Alloy"
-                    className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Frame Shape
-                  </label>
-                  <input
-                    type="text"
-                    value={frameShape}
-                    onChange={(e) => setFrameShape(e.target.value)}
-                    placeholder="e.g. Rectangular"
-                    className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Lens Specification
-                  </label>
-                  <input
-                    type="text"
-                    value={lensFeature}
-                    onChange={(e) => setLensFeature(e.target.value)}
-                    placeholder="e.g. Single Vision Anti-Glare"
-                    className="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Retail Price ({settings.currencySymbol})
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Selling Price ({settings.currencySymbol}) <span className="text-rose-500">*</span>
                   </label>
                   <input
                     type="number"
                     required
+                    min={0}
                     value={price}
                     onChange={(e) => setPrice(e.target.value)}
-                    placeholder="e.g. 2800"
-                    className="w-full px-3 py-2 text-sm font-mono bg-slate-50 border border-slate-200 rounded-lg"
+                    placeholder="1800"
+                    className="w-full px-3 py-2 text-sm font-mono bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-slate-900"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Cost Price ({settings.currencySymbol})
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Stock Level (Units) <span className="text-rose-500">*</span>
                   </label>
                   <input
                     type="number"
-                    value={costPrice}
-                    onChange={(e) => setCostPrice(e.target.value)}
-                    placeholder="e.g. 1450"
-                    className="w-full px-3 py-2 text-sm font-mono bg-slate-50 border border-slate-200 rounded-lg"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Stock Quantity
-                  </label>
-                  <input
-                    type="number"
+                    required
+                    min={0}
                     value={stock}
                     onChange={(e) => setStock(e.target.value)}
-                    placeholder="e.g. 10"
-                    className="w-full px-3 py-2 text-sm font-mono bg-slate-50 border border-slate-200 rounded-lg"
+                    placeholder="10"
+                    className="w-full px-3 py-2 text-sm font-mono font-semibold text-emerald-700 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-slate-900"
                   />
                 </div>
               </div>
+
+              {/* Optional Default Prescription Powers (for Pre-configured Power Glasses) */}
+              {category === 'Power Glasses' && (
+                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3.5">
+                  <h4 className="text-xs font-bold text-slate-900">
+                    Optional Default Prescription Powers (for Pre-configured Power Glasses)
+                  </h4>
+
+                  {/* Right Eye (OD) */}
+                  <div className="space-y-1.5">
+                    <div className="text-xs font-semibold text-slate-800">Right Eye (OD)</div>
+                    <div className="grid grid-cols-4 gap-2.5">
+                      <div>
+                        <label className="block text-[11px] font-medium text-slate-500 mb-1">SPH</label>
+                        <input
+                          type="text"
+                          value={rightSph}
+                          onChange={(e) => setRightSph(e.target.value)}
+                          placeholder="-1.25"
+                          className="w-full px-2.5 py-1.5 text-xs font-mono bg-white border border-slate-200 rounded-md focus:outline-none focus:border-slate-900"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-medium text-slate-500 mb-1">CYL</label>
+                        <input
+                          type="text"
+                          value={rightCyl}
+                          onChange={(e) => setRightCyl(e.target.value)}
+                          placeholder="-0.50"
+                          className="w-full px-2.5 py-1.5 text-xs font-mono bg-white border border-slate-200 rounded-md focus:outline-none focus:border-slate-900"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-medium text-slate-500 mb-1">AXIS</label>
+                        <input
+                          type="text"
+                          value={rightAxis}
+                          onChange={(e) => setRightAxis(e.target.value)}
+                          placeholder="180"
+                          className="w-full px-2.5 py-1.5 text-xs font-mono bg-white border border-slate-200 rounded-md focus:outline-none focus:border-slate-900"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-medium text-slate-500 mb-1">ADD</label>
+                        <input
+                          type="text"
+                          value={rightAdd}
+                          onChange={(e) => setRightAdd(e.target.value)}
+                          placeholder="+1.50"
+                          className="w-full px-2.5 py-1.5 text-xs font-mono bg-white border border-slate-200 rounded-md focus:outline-none focus:border-slate-900"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Left Eye (OS) */}
+                  <div className="space-y-1.5">
+                    <div className="text-xs font-semibold text-slate-800">Left Eye (OS)</div>
+                    <div className="grid grid-cols-4 gap-2.5">
+                      <div>
+                        <label className="block text-[11px] font-medium text-slate-500 mb-1">SPH</label>
+                        <input
+                          type="text"
+                          value={leftSph}
+                          onChange={(e) => setLeftSph(e.target.value)}
+                          placeholder="-1.00"
+                          className="w-full px-2.5 py-1.5 text-xs font-mono bg-white border border-slate-200 rounded-md focus:outline-none focus:border-slate-900"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-medium text-slate-500 mb-1">CYL</label>
+                        <input
+                          type="text"
+                          value={leftCyl}
+                          onChange={(e) => setLeftCyl(e.target.value)}
+                          placeholder="-0.50"
+                          className="w-full px-2.5 py-1.5 text-xs font-mono bg-white border border-slate-200 rounded-md focus:outline-none focus:border-slate-900"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-medium text-slate-500 mb-1">AXIS</label>
+                        <input
+                          type="text"
+                          value={leftAxis}
+                          onChange={(e) => setLeftAxis(e.target.value)}
+                          placeholder="175"
+                          className="w-full px-2.5 py-1.5 text-xs font-mono bg-white border border-slate-200 rounded-md focus:outline-none focus:border-slate-900"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-medium text-slate-500 mb-1">ADD</label>
+                        <input
+                          type="text"
+                          value={leftAdd}
+                          onChange={(e) => setLeftAdd(e.target.value)}
+                          placeholder="+1.50"
+                          className="w-full px-2.5 py-1.5 text-xs font-mono bg-white border border-slate-200 rounded-md focus:outline-none focus:border-slate-900"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
 
               <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-200">
                 <button
@@ -750,10 +655,120 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
                   type="submit"
                   className="px-5 py-2.5 rounded-lg text-xs font-semibold bg-slate-900 text-white hover:bg-slate-800 cursor-pointer"
                 >
-                  {editingProduct ? 'Save Changes' : 'Add to Inventory'}
+                  {editingProduct ? 'Save Changes' : 'Add to Catalog & Stock'}
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* View Product Details Modal */}
+      {viewingProduct && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 overflow-y-auto">
+          <div className="bg-white border border-slate-200 rounded-xl max-w-lg w-full overflow-hidden shadow-xl my-4 flex flex-col">
+            <div className="flex items-center justify-between px-5 py-4 bg-slate-900 text-white">
+              <div className="flex items-center gap-2.5">
+                <Glasses className="w-5 h-5 text-amber-400" />
+                <h2 className="text-base font-semibold">Eyewear Product Details</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setViewingProduct(null)}
+                className="p-1.5 text-slate-300 hover:text-white cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4">
+              <div className="flex items-start justify-between pb-4 border-b border-slate-100">
+                <div>
+                  <h3 className="text-lg font-bold text-slate-900">{viewingProduct.name}</h3>
+                  <p className="text-xs font-mono text-slate-500 mt-0.5">
+                    {viewingProduct.sku} · {viewingProduct.brand || 'House Brand'}
+                  </p>
+                </div>
+                <div className="text-right">
+                  <div className="text-lg font-bold font-mono text-slate-900">
+                    {fmt(viewingProduct.price)}
+                  </div>
+                  <span className="text-[11px] font-semibold text-slate-500">Selling Price</span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4 text-xs">
+                <div className="p-3 bg-slate-50 rounded-lg border border-slate-100">
+                  <span className="text-slate-500 block mb-0.5">Category</span>
+                  <span className="font-semibold text-slate-800 text-sm">{viewingProduct.category}</span>
+                </div>
+                <div className="p-3 bg-slate-50 rounded-lg border border-slate-100">
+                  <span className="text-slate-500 block mb-0.5">Frame Shape</span>
+                  <span className="font-semibold text-slate-800 text-sm">{viewingProduct.frameShape || 'Standard'}</span>
+                </div>
+                <div className="p-3 bg-slate-50 rounded-lg border border-slate-100">
+                  <span className="text-slate-500 block mb-0.5">Current Stock</span>
+                  <span className="font-semibold text-slate-800 text-sm font-mono">{viewingProduct.stock} units</span>
+                </div>
+                <div className="p-3 bg-slate-50 rounded-lg border border-slate-100">
+                  <span className="text-slate-500 block mb-0.5">Reorder Alert At</span>
+                  <span className="font-semibold text-slate-800 text-sm font-mono">≤{viewingProduct.reorderLevel || lowStockThreshold} units</span>
+                </div>
+              </div>
+
+              {/* Power Glasses OD / OS specifications if present */}
+              {viewingProduct.category === 'Power Glasses' && (viewingProduct.rightEyePower || viewingProduct.leftEyePower) && (
+                <div className="p-3.5 bg-blue-50/70 border border-blue-200/80 rounded-xl space-y-2.5">
+                  <h4 className="text-xs font-bold text-blue-950 uppercase tracking-wider flex items-center gap-1.5">
+                    <Glasses className="w-3.5 h-3.5 text-blue-600" />
+                    Power Glasses Prescription (OD &amp; OS)
+                  </h4>
+                  <div className="grid grid-cols-2 gap-3 text-xs font-mono">
+                    <div className="bg-white p-2.5 rounded-lg border border-blue-200/60">
+                      <div className="font-bold text-blue-900 border-b border-blue-100 pb-1 mb-1 text-[11px] font-sans">
+                        Right Eye (OD)
+                      </div>
+                      <div className="text-[11px] text-slate-700 space-y-0.5">
+                        <div>SPH: <span className="font-bold">{viewingProduct.rightEyePower?.sph || '0.00'}</span></div>
+                        <div>CYL: <span className="font-bold">{viewingProduct.rightEyePower?.cyl || '0.00'}</span></div>
+                        <div>AXIS: <span className="font-bold">{viewingProduct.rightEyePower?.axis || '180'}°</span></div>
+                      </div>
+                    </div>
+                    <div className="bg-white p-2.5 rounded-lg border border-indigo-200/60">
+                      <div className="font-bold text-indigo-900 border-b border-indigo-100 pb-1 mb-1 text-[11px] font-sans">
+                        Left Eye (OS)
+                      </div>
+                      <div className="text-[11px] text-slate-700 space-y-0.5">
+                        <div>SPH: <span className="font-bold">{viewingProduct.leftEyePower?.sph || '0.00'}</span></div>
+                        <div>CYL: <span className="font-bold">{viewingProduct.leftEyePower?.cyl || '0.00'}</span></div>
+                        <div>AXIS: <span className="font-bold">{viewingProduct.leftEyePower?.axis || '180'}°</span></div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const toEdit = viewingProduct;
+                    setViewingProduct(null);
+                    openEditModal(toEdit);
+                  }}
+                  className="px-4 py-2 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-800 transition-colors cursor-pointer"
+                >
+                  Edit Product
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewingProduct(null)}
+                  className="px-4 py-2 rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white transition-colors cursor-pointer"
+                >
+                  Close
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}
