@@ -396,7 +396,7 @@ class DataStore {
       }
     });
 
-    // Update or add customer record
+    // Update or add customer record (skip for Lab Fitting invoices created alongside createCustomer)
     const todayIso = new Date().toISOString().slice(0, 10);
     let createdCustomer: Customer | undefined;
     if (newCustomerData) {
@@ -408,7 +408,7 @@ class DataStore {
         ordersCount: 1,
       };
       this.data.customers.unshift(createdCustomer);
-    } else {
+    } else if (newInvoice.orderStatus !== 'Lab Fitting') {
       const existingCust = this.getCustomerById(invoiceData.customerId);
       if (existingCust) {
         existingCust.lastVisit = todayIso;
@@ -447,7 +447,11 @@ class DataStore {
             { $set: createdCustomer },
             { upsert: true, new: true }
           );
-        } else if (invoiceData.customerId && invoiceData.customerId !== 'walk-in') {
+        } else if (
+          newInvoice.orderStatus !== 'Lab Fitting' &&
+          invoiceData.customerId &&
+          invoiceData.customerId !== 'walk-in'
+        ) {
           await CustomerModel.updateOne(
             { id: invoiceData.customerId },
             {
@@ -468,32 +472,81 @@ class DataStore {
   }
 
   async updateInvoice(id: string, updates: Partial<SalesInvoice>): Promise<SalesInvoice | null> {
-    const index = this.data.invoices.findIndex((i) => i.id === id);
+    let index = this.data.invoices.findIndex((i) => i.id === id);
     if (index === -1) {
       if (this.isMongoConnected) {
-        const doc = await InvoiceModel.findOneAndUpdate({ id }, { $set: updates }, { new: true }).lean();
-        if (doc) {
-          const inv = doc as any;
-          delete inv._id; delete inv.__v;
-          this.data.invoices.unshift(inv);
-          this.saveData(this.data);
-          return inv;
+        const existingDoc = await InvoiceModel.findOne({ id }, { _id: 0, __v: 0 }).lean();
+        if (existingDoc) {
+          this.data.invoices.unshift(existingDoc as any);
+          index = 0;
         }
       }
-      return null;
+      if (index === -1) return null;
     }
-    this.data.invoices[index] = { ...this.data.invoices[index], ...updates };
+
+    const previousInvoice = this.data.invoices[index];
+    const nextInvoice: SalesInvoice = { ...previousInvoice, ...updates };
+    this.data.invoices[index] = nextInvoice;
+
+    // Adjust product stock based on item quantity delta (oldQty - newQty)
+    const stockUpdates: { prodId: string; newStock: number }[] = [];
+    if (updates.items) {
+      const qtyDeltaByProduct = new Map<string, number>();
+      previousInvoice.items.forEach((it) => {
+        qtyDeltaByProduct.set(
+          it.productId,
+          (qtyDeltaByProduct.get(it.productId) || 0) + (it.quantity || 0)
+        );
+      });
+      nextInvoice.items.forEach((it) => {
+        qtyDeltaByProduct.set(
+          it.productId,
+          (qtyDeltaByProduct.get(it.productId) || 0) - (it.quantity || 0)
+        );
+      });
+
+      qtyDeltaByProduct.forEach((delta, prodId) => {
+        if (!delta) return;
+        const prod = this.getProductById(prodId);
+        if (prod) {
+          prod.stock = Math.max(0, prod.stock + delta);
+          stockUpdates.push({ prodId, newStock: prod.stock });
+        }
+      });
+    }
+
+    // Sync customer totalSpent when grandTotal changes
+    const grandTotalDelta =
+      (nextInvoice.grandTotal || 0) - (previousInvoice.grandTotal || 0);
+    let updatedCustomerTotal: { custId: string; totalSpent: number } | null = null;
+    if (grandTotalDelta !== 0 && nextInvoice.customerId) {
+      const cust = this.getCustomerById(nextInvoice.customerId);
+      if (cust) {
+        cust.totalSpent = Math.max(0, (cust.totalSpent || 0) + grandTotalDelta);
+        updatedCustomerTotal = { custId: cust.id, totalSpent: cust.totalSpent };
+      }
+    }
+
     this.saveData(this.data);
 
     if (this.isMongoConnected) {
       try {
         await InvoiceModel.updateOne({ id }, { $set: updates });
+        for (const s of stockUpdates) {
+          await ProductModel.updateOne({ id: s.prodId }, { $set: { stock: s.newStock } });
+        }
+        if (updatedCustomerTotal) {
+          await CustomerModel.updateOne(
+            { id: updatedCustomerTotal.custId },
+            { $set: { totalSpent: updatedCustomerTotal.totalSpent } }
+          );
+        }
       } catch (err) {
         console.error('❌ MongoDB updateInvoice error:', err);
       }
     }
 
-    return this.data.invoices[index];
+    return nextInvoice;
   }
 
   async updateInvoiceStatus(

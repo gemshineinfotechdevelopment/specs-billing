@@ -9,6 +9,24 @@ interface InvoiceModalProps {
   onUpdateStatus?: (invoiceId: string, status: OrderStatus, collectBalance: boolean) => void;
 }
 
+const formatShortDate = (raw: string): string => {
+  if (!raw) return '-';
+  const trimmed = raw.trim();
+  if (/^\d{2}\/\d{2}\/\d{4}/.test(trimmed)) return trimmed;
+  const parsed = new Date(trimmed);
+  if (!isNaN(parsed.getTime())) {
+    return parsed.toLocaleString('en-IN', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+    });
+  }
+  return trimmed.replace(/\s*GMT.*$/, '').trim();
+};
+
 export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   invoice,
   settings,
@@ -207,7 +225,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                 </div>
                 <div className="flex justify-between">
                   <span>DATE:</span>
-                  <span>{invoice.createdAt}</span>
+                  <span>{formatShortDate(invoice.createdAt)}</span>
                 </div>
                 <div className="flex justify-between">
                   <span>CUSTOMER:</span>
@@ -349,7 +367,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                   </div>
                   <div className="text-xs text-slate-500">
                     Date & Time:{' '}
-                    <span className="font-mono text-slate-800">{invoice.createdAt}</span>
+                    <span className="font-mono text-slate-800">{formatShortDate(invoice.createdAt)}</span>
                   </div>
                   <div className="text-xs text-slate-500">
                     Billed By: <span className="text-slate-800 font-medium">{invoice.staffName}</span>

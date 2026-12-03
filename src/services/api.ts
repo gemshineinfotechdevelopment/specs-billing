@@ -28,6 +28,17 @@ async function request<T>(endpoint: string, options?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  // Auth
+  async login(
+    username: string,
+    password: string
+  ): Promise<{ success: boolean; user?: { username: string }; token?: string; message?: string }> {
+    return request('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ username, password }),
+    });
+  },
+
   // Health
   async checkHealth(): Promise<{ status: string; uptime: number; database: any }> {
     return request('/health');

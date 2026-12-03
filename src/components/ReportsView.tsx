@@ -20,21 +20,19 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   products,
   settings,
 }) => {
-  const [backendSummary, setBackendSummary] = useState<any>(null);
   const [isLiveFromBackend, setIsLiveFromBackend] = useState(false);
 
   useEffect(() => {
     api.getReportsSummary()
       .then((res) => {
         if (res?.success && res.data) {
-          setBackendSummary(res.data);
           setIsLiveFromBackend(true);
         }
       })
       .catch(() => {
         setIsLiveFromBackend(false);
       });
-  }, [invoices.length, products.length]);
+  }, [invoices, products]);
 
   const fmt = (val: number) =>
     `${settings.currencySymbol}${(val || 0).toLocaleString('en-IN', {
@@ -108,15 +106,15 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
     };
   });
 
-  // Tax Summary
-  const totalTaxable = backendSummary?.tax?.totalTaxable ?? invoices.reduce(
-    (acc, i) => acc + (i.subtotal - i.totalDiscount),
+  // Tax & Revenue Summary (computed live from current invoices so edits reflect immediately)
+  const totalTaxable = invoices.reduce(
+    (acc, i) => acc + Math.max(0, (i.subtotal || 0) - (i.totalDiscount || 0)),
     0
   );
-  const totalCgst = backendSummary?.tax?.totalCgst ?? invoices.reduce((acc, i) => acc + i.cgstAmount, 0);
-  const totalSgst = backendSummary?.tax?.totalSgst ?? invoices.reduce((acc, i) => acc + i.sgstAmount, 0);
-  const totalGrand = backendSummary?.totalRevenue ?? invoices.reduce((acc, i) => acc + i.grandTotal, 0);
-  const totalCollected = backendSummary?.totalCollected ?? invoices.reduce((acc, i) => acc + i.amountPaid, 0);
+  const totalCgst = invoices.reduce((acc, i) => acc + (i.cgstAmount || 0), 0);
+  const totalSgst = invoices.reduce((acc, i) => acc + (i.sgstAmount || 0), 0);
+  const totalGrand = invoices.reduce((acc, i) => acc + (i.grandTotal || 0), 0);
+  const totalCollected = invoices.reduce((acc, i) => acc + (i.amountPaid || 0), 0);
 
   const exportCsv = () => {
     const headers = [

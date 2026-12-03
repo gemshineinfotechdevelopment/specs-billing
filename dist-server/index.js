@@ -484,7 +484,7 @@ var DataStore = class {
         ordersCount: 1
       };
       this.data.customers.unshift(createdCustomer);
-    } else {
+    } else if (newInvoice.orderStatus !== "Lab Fitting") {
       const existingCust = this.getCustomerById(invoiceData.customerId);
       if (existingCust) {
         existingCust.lastVisit = todayIso;
@@ -518,7 +518,7 @@ var DataStore = class {
             { $set: createdCustomer },
             { upsert: true, new: true }
           );
-        } else if (invoiceData.customerId && invoiceData.customerId !== "walk-in") {
+        } else if (newInvoice.orderStatus !== "Lab Fitting" && invoiceData.customerId && invoiceData.customerId !== "walk-in") {
           await CustomerModel.updateOne(
             { id: invoiceData.customerId },
             {
@@ -537,31 +537,71 @@ var DataStore = class {
     return newInvoice;
   }
   async updateInvoice(id, updates) {
-    const index = this.data.invoices.findIndex((i) => i.id === id);
+    let index = this.data.invoices.findIndex((i) => i.id === id);
     if (index === -1) {
       if (this.isMongoConnected) {
-        const doc = await InvoiceModel.findOneAndUpdate({ id }, { $set: updates }, { new: true }).lean();
-        if (doc) {
-          const inv = doc;
-          delete inv._id;
-          delete inv.__v;
-          this.data.invoices.unshift(inv);
-          this.saveData(this.data);
-          return inv;
+        const existingDoc = await InvoiceModel.findOne({ id }, { _id: 0, __v: 0 }).lean();
+        if (existingDoc) {
+          this.data.invoices.unshift(existingDoc);
+          index = 0;
         }
       }
-      return null;
+      if (index === -1) return null;
     }
-    this.data.invoices[index] = { ...this.data.invoices[index], ...updates };
+    const previousInvoice = this.data.invoices[index];
+    const nextInvoice = { ...previousInvoice, ...updates };
+    this.data.invoices[index] = nextInvoice;
+    const stockUpdates = [];
+    if (updates.items) {
+      const qtyDeltaByProduct = /* @__PURE__ */ new Map();
+      previousInvoice.items.forEach((it) => {
+        qtyDeltaByProduct.set(
+          it.productId,
+          (qtyDeltaByProduct.get(it.productId) || 0) + (it.quantity || 0)
+        );
+      });
+      nextInvoice.items.forEach((it) => {
+        qtyDeltaByProduct.set(
+          it.productId,
+          (qtyDeltaByProduct.get(it.productId) || 0) - (it.quantity || 0)
+        );
+      });
+      qtyDeltaByProduct.forEach((delta, prodId) => {
+        if (!delta) return;
+        const prod = this.getProductById(prodId);
+        if (prod) {
+          prod.stock = Math.max(0, prod.stock + delta);
+          stockUpdates.push({ prodId, newStock: prod.stock });
+        }
+      });
+    }
+    const grandTotalDelta = (nextInvoice.grandTotal || 0) - (previousInvoice.grandTotal || 0);
+    let updatedCustomerTotal = null;
+    if (grandTotalDelta !== 0 && nextInvoice.customerId) {
+      const cust = this.getCustomerById(nextInvoice.customerId);
+      if (cust) {
+        cust.totalSpent = Math.max(0, (cust.totalSpent || 0) + grandTotalDelta);
+        updatedCustomerTotal = { custId: cust.id, totalSpent: cust.totalSpent };
+      }
+    }
     this.saveData(this.data);
     if (this.isMongoConnected) {
       try {
         await InvoiceModel.updateOne({ id }, { $set: updates });
+        for (const s of stockUpdates) {
+          await ProductModel.updateOne({ id: s.prodId }, { $set: { stock: s.newStock } });
+        }
+        if (updatedCustomerTotal) {
+          await CustomerModel.updateOne(
+            { id: updatedCustomerTotal.custId },
+            { $set: { totalSpent: updatedCustomerTotal.totalSpent } }
+          );
+        }
       } catch (err) {
         console.error("\u274C MongoDB updateInvoice error:", err);
       }
     }
-    return this.data.invoices[index];
+    return nextInvoice;
   }
   async updateInvoiceStatus(id, status, collectBalance) {
     const invoice = this.getInvoiceById(id);
@@ -1136,6 +1176,40 @@ Primary Usage: ${usage || "Daily general wear"}`;
   }
 });
 
+// server/routes/auth.routes.ts
+import { Router as Router7 } from "express";
+import crypto from "crypto";
+var authRouter = Router7();
+authRouter.post("/login", (req, res) => {
+  const { username, password } = req.body || {};
+  if (typeof username !== "string" || typeof password !== "string") {
+    return res.status(400).json({
+      success: false,
+      message: "Username and password are required"
+    });
+  }
+  const expectedUsername = process.env.ADMIN_USERNAME || "admin";
+  const expectedPassword = process.env.ADMIN_PASSWORD || "admin123";
+  const inputUserBuf = Buffer.from(username.trim());
+  const expectedUserBuf = Buffer.from(expectedUsername);
+  const inputPassBuf = Buffer.from(password);
+  const expectedPassBuf = Buffer.from(expectedPassword);
+  const userMatch = inputUserBuf.length === expectedUserBuf.length && crypto.timingSafeEqual(inputUserBuf, expectedUserBuf);
+  const passMatch = inputPassBuf.length === expectedPassBuf.length && crypto.timingSafeEqual(inputPassBuf, expectedPassBuf);
+  if (!userMatch || !passMatch) {
+    return res.status(401).json({
+      success: false,
+      message: "Invalid username or password"
+    });
+  }
+  const token = crypto.randomBytes(24).toString("hex");
+  return res.json({
+    success: true,
+    user: { username: expectedUsername },
+    token
+  });
+});
+
 // server/index.ts
 var currentDir2 = path2.resolve(import.meta.dirname || ".");
 var serverEnvPath = fs2.existsSync(path2.join(currentDir2, ".env")) ? path2.join(currentDir2, ".env") : path2.resolve(process.cwd(), "server", ".env");
@@ -1186,6 +1260,7 @@ app.get("/api/health", (_req, res) => {
     }
   });
 });
+app.use("/api/auth", authRouter);
 app.use("/api/products", productsRouter);
 app.use("/api/customers", customersRouter);
 app.use("/api/invoices", invoicesRouter);

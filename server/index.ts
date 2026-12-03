@@ -20,6 +20,7 @@ import { invoicesRouter } from './routes/invoices.routes.js';
 import { settingsRouter } from './routes/settings.routes.js';
 import { reportsRouter } from './routes/reports.routes.js';
 import { aiRouter } from './routes/ai.routes.js';
+import { authRouter } from './routes/auth.routes.js';
 import { db } from './data/store.js';
 
 const app = express();
@@ -83,6 +84,7 @@ app.get('/api/health', (_req: Request, res: Response) => {
 });
 
 // Mount API routes
+app.use('/api/auth', authRouter);
 app.use('/api/products', productsRouter);
 app.use('/api/customers', customersRouter);
 app.use('/api/invoices', invoicesRouter);

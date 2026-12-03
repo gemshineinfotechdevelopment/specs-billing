@@ -1,24 +1,6 @@
 {
   "products": [
     {
-      "id": "prd-1796275066648",
-      "sku": "OPT-103",
-      "name": "aviator",
-      "brand": "fastrack",
-      "category": "Cooling Glasses",
-      "frameMaterial": "Alloy",
-      "frameShape": "Standard",
-      "lensFeature": "Standard UV",
-      "price": 1200,
-      "costPrice": 0,
-      "gstRate": 12,
-      "stock": 8,
-      "reorderLevel": 5,
-      "hsnCode": "90031100",
-      "imageUrl": "",
-      "isUserAdded": true
-    },
-    {
       "id": "prd-1794654655328",
       "brand": "zoooo",
       "category": "Sunglasses",
@@ -35,8 +17,8 @@
       "price": 2100,
       "reorderLevel": 5,
       "sku": "OPT-101",
-      "stock": 5,
-      "updatedAt": "2026-11-14T11:10:55.465Z"
+      "stock": 4,
+      "updatedAt": "2026-12-03T06:39:15.679Z"
     },
     {
       "id": "prd-1796102696262",
@@ -57,37 +39,29 @@
       "sku": "OPT-102",
       "stock": 14,
       "updatedAt": "2026-12-01T11:51:43.385Z"
+    },
+    {
+      "id": "prd-1796275066648",
+      "brand": "fastrack",
+      "category": "Cooling Glasses",
+      "costPrice": 0,
+      "createdAt": "2026-12-03T05:17:46.755Z",
+      "frameMaterial": "Alloy",
+      "frameShape": "Standard",
+      "gstRate": 12,
+      "hsnCode": "90031100",
+      "imageUrl": "",
+      "isUserAdded": true,
+      "lensFeature": "Standard UV",
+      "name": "aviator",
+      "price": 1200,
+      "reorderLevel": 5,
+      "sku": "OPT-103",
+      "stock": 8,
+      "updatedAt": "2026-12-03T05:17:46.755Z"
     }
   ],
   "customers": [
-    {
-      "id": "cust-1796275428964",
-      "name": "ramar",
-      "phone": "+91 6352144478",
-      "email": "",
-      "age": 45,
-      "prescription": {
-        "rightEye": {
-          "sph": "12",
-          "cyl": ".25",
-          "axis": "20",
-          "add": "+0.00"
-        },
-        "leftEye": {
-          "sph": "-6",
-          "cyl": ".1",
-          "axis": "0",
-          "add": "+0.00"
-        },
-        "pd": "45",
-        "lensType": "Single Vision Anti-Glare",
-        "notes": "",
-        "recordedAt": "2026-12-04"
-      },
-      "totalSpent": 7000,
-      "ordersCount": 2,
-      "lastVisit": "2026-12-03"
-    },
     {
       "id": "cust-1794655155825",
       "age": 20,
@@ -218,40 +192,16 @@
       "phone": "+91 6321054789",
       "totalSpent": 1600,
       "updatedAt": "2026-12-01T11:51:43.442Z"
-    }
-  ],
-  "invoices": [
+    },
     {
-      "id": "inv-1796275428969",
-      "invoiceNumber": "1006",
-      "customerId": "cust-1796275428964",
-      "customerName": "ramar",
-      "customerPhone": "+91 6352144478",
-      "items": [
-        {
-          "productId": "rx-lab-lens",
-          "sku": "RX-LAB",
-          "name": "Rx Lab Order - Single Vision Anti-Glare Fitting",
-          "category": "Power Glasses",
-          "hsnCode": "90031100",
-          "quantity": 1,
-          "unitPrice": 3500,
-          "lensUpgradeLabel": "Single Vision Anti-Glare",
-          "lensUpgradePrice": 0,
-          "discount": 0,
-          "gstRate": 0,
-          "lineTotal": 3500
-        }
-      ],
-      "subtotal": 3500,
-      "totalDiscount": 0,
-      "cgstAmount": 0,
-      "sgstAmount": 0,
-      "grandTotal": 3500,
-      "amountPaid": 1000,
-      "balanceDue": 2500,
-      "paymentMethod": "UPI / QR",
-      "orderStatus": "Lab Fitting",
+      "id": "cust-1796275428964",
+      "age": 45,
+      "createdAt": "2026-12-03T05:23:49.001Z",
+      "email": "",
+      "lastVisit": "2026-12-03",
+      "name": "ramar",
+      "ordersCount": 2,
+      "phone": "+91 6352144478",
       "prescription": {
         "rightEye": {
           "sph": "12",
@@ -270,9 +220,22 @@
         "notes": "",
         "recordedAt": "2026-12-04"
       },
-      "staffName": "Optometrist / Lab",
-      "createdAt": "03/12/2026, 10:53 am"
+      "totalSpent": 7000,
+      "updatedAt": "2026-12-03T05:23:49.235Z"
     },
+    {
+      "id": "cust-1796279955409",
+      "createdAt": "2026-12-03T06:39:15.746Z",
+      "email": "",
+      "lastVisit": "2026-12-03",
+      "name": "suresh",
+      "ordersCount": 1,
+      "phone": "+91 8966653214",
+      "totalSpent": 2100,
+      "updatedAt": "2026-12-03T06:39:15.746Z"
+    }
+  ],
+  "invoices": [
     {
       "id": "inv-1794655155841",
       "amountPaid": 3125,
@@ -519,6 +482,94 @@
       "subtotal": 1500,
       "totalDiscount": 50,
       "updatedAt": "2026-12-01T11:51:43.243Z"
+    },
+    {
+      "id": "inv-1796275428969",
+      "amountPaid": 1000,
+      "balanceDue": 2500,
+      "cgstAmount": 0,
+      "createdAt": "Thu Dec 03 2026 10:53:49 GMT+0530 (India Standard Time)",
+      "customerId": "cust-1796275428964",
+      "customerName": "ramar",
+      "customerPhone": "+91 6352144478",
+      "grandTotal": 3500,
+      "invoiceNumber": "1006",
+      "items": [
+        {
+          "productId": "rx-lab-lens",
+          "sku": "RX-LAB",
+          "name": "Rx Lab Order - Single Vision Anti-Glare Fitting",
+          "category": "Power Glasses",
+          "hsnCode": "90031100",
+          "quantity": 1,
+          "unitPrice": 3500,
+          "lensUpgradeLabel": "Single Vision Anti-Glare",
+          "lensUpgradePrice": 0,
+          "discount": 0,
+          "gstRate": 0,
+          "lineTotal": 3500
+        }
+      ],
+      "orderStatus": "Lab Fitting",
+      "paymentMethod": "UPI / QR",
+      "prescription": {
+        "rightEye": {
+          "sph": "12",
+          "cyl": ".25",
+          "axis": "20",
+          "add": "+0.00"
+        },
+        "leftEye": {
+          "sph": "-6",
+          "cyl": ".1",
+          "axis": "0",
+          "add": "+0.00"
+        },
+        "pd": "45",
+        "lensType": "Single Vision Anti-Glare",
+        "notes": "",
+        "recordedAt": "2026-12-04"
+      },
+      "sgstAmount": 0,
+      "staffName": "Optometrist / Lab",
+      "subtotal": 3500,
+      "totalDiscount": 0,
+      "updatedAt": "2026-12-03T05:23:49.110Z"
+    },
+    {
+      "id": "inv-1796279955413",
+      "amountPaid": 0,
+      "balanceDue": 1500,
+      "cgstAmount": 53,
+      "createdAt": "Thu Dec 03 2026 12:09:15 GMT+0530 (India Standard Time)",
+      "customerId": "cust-1796279955409",
+      "customerName": "suresh",
+      "customerPhone": "+91 8966653214",
+      "grandTotal": 1500,
+      "invoiceNumber": "1007",
+      "items": [
+        {
+          "productId": "prd-1796102696262",
+          "sku": "OPT-102",
+          "name": "classic polo",
+          "category": "Cooling Glasses",
+          "hsnCode": "90031100",
+          "quantity": 1,
+          "unitPrice": 1500,
+          "lensUpgradeLabel": "Standard Included Lens",
+          "lensUpgradePrice": 0,
+          "discount": 0,
+          "gstRate": 12,
+          "lineTotal": 1500
+        }
+      ],
+      "orderStatus": "Completed",
+      "paymentMethod": "Cash",
+      "sgstAmount": 52,
+      "staffName": "Suresh K.",
+      "subtotal": 1500,
+      "totalDiscount": 105,
+      "updatedAt": "2026-12-03T06:43:42.700Z"
     }
   ],
   "settings": {

@@ -111,6 +111,32 @@ export const BillingPosView: React.FC<BillingPosViewProps> = ({
   const [activeTab, setActiveTab] = useState<'catalog' | 'bill'>(
     preselectedCustomerId ? 'bill' : 'catalog'
   );
+  const [billProductQuery, setBillProductQuery] = useState('');
+  const [isBillProductDropdownOpen, setIsBillProductDropdownOpen] = useState(false);
+  const billDropdownRef = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    const handleOutsideClick = (e: MouseEvent) => {
+      if (billDropdownRef.current && !billDropdownRef.current.contains(e.target as Node)) {
+        setIsBillProductDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, []);
+
+  const billMatchingProducts = useMemo(() => {
+    const q = billProductQuery.trim().toLowerCase();
+    return products.filter((p) => {
+      if (!q) return true;
+      return (
+        p.name.toLowerCase().includes(q) ||
+        p.sku.toLowerCase().includes(q) ||
+        p.brand.toLowerCase().includes(q) ||
+        p.category.toLowerCase().includes(q)
+      );
+    });
+  }, [products, billProductQuery]);
 
   // Check for any loaded Eye Test Order (with 'Lab Fitting' status)
   const loadedEyeOrder = useMemo(() => {
@@ -176,9 +202,15 @@ export const BillingPosView: React.FC<BillingPosViewProps> = ({
         (i) => i.customerId === preselectedCustomerId && i.orderStatus === 'Lab Fitting'
       );
       if (pendingInv && pendingInv.items && pendingInv.items.length > 0) {
+        const isLegacyGstSplitLab =
+          pendingInv.staffName === 'Optometrist / Lab' &&
+          (pendingInv.cgstAmount || 0) + (pendingInv.sgstAmount || 0) > 0 &&
+          pendingInv.subtotal < pendingInv.grandTotal;
         const orderCartItems: CartItem[] = pendingInv.items.map((item) => {
           const effectiveUnitPrice =
-            pendingInv.items.length === 1 && item.productId === 'rx-lab-lens'
+            pendingInv.items.length === 1 &&
+            item.productId === 'rx-lab-lens' &&
+            isLegacyGstSplitLab
               ? pendingInv.grandTotal / (item.quantity || 1)
               : item.unitPrice;
           return {
@@ -205,6 +237,11 @@ export const BillingPosView: React.FC<BillingPosViewProps> = ({
           };
         });
         setCart(orderCartItems);
+        setExtraBillDiscount(pendingInv.totalDiscount || 0);
+        if (!isLegacyGstSplitLab && pendingInv.subtotal > 0) {
+          const taxAmt = (pendingInv.cgstAmount || 0) + (pendingInv.sgstAmount || 0);
+          setCustomGstRate(taxAmt > 0 ? Math.round((taxAmt * 100) / pendingInv.subtotal) : 0);
+        }
         if (pendingInv.amountPaid !== undefined) {
           setAdvancePaidInput(String(pendingInv.amountPaid));
         }
@@ -952,7 +989,7 @@ export const BillingPosView: React.FC<BillingPosViewProps> = ({
             </div>
           )}
 
-          {/* 3. Cart Line Items */}
+          {/* 3. Cart Line Items with Type-Ahead Product Dropdown */}
           <div className="space-y-3 pb-4 border-b border-slate-200">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold text-slate-800 uppercase tracking-wider">
@@ -963,23 +1000,88 @@ export const BillingPosView: React.FC<BillingPosViewProps> = ({
                 onClick={() => setActiveTab('catalog')}
                 className="text-xs font-semibold text-blue-600 hover:text-blue-800 cursor-pointer"
               >
-                + Add more products
+                + Open Product Catalog
               </button>
             </div>
 
+            {/* Product Type-Ahead Search Dropdown */}
+            <div ref={billDropdownRef} className="relative">
+              <div className="relative">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={billProductQuery}
+                  onFocus={() => setIsBillProductDropdownOpen(true)}
+                  onChange={(e) => {
+                    setBillProductQuery(e.target.value);
+                    setIsBillProductDropdownOpen(true);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') setIsBillProductDropdownOpen(false);
+                  }}
+                  placeholder="Type product name, SKU, or brand to select..."
+                  className="w-full pl-10 pr-4 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-slate-900 focus:bg-white transition-colors"
+                />
+              </div>
+
+              {isBillProductDropdownOpen && (
+                <div className="absolute left-0 right-0 mt-1.5 bg-white border border-slate-200 rounded-xl shadow-xl max-h-64 overflow-y-auto z-30 divide-y divide-slate-100">
+                  {billMatchingProducts.length === 0 ? (
+                    <div className="px-4 py-4 text-xs text-slate-500 text-center">
+                      No matching products found.
+                    </div>
+                  ) : (
+                    billMatchingProducts.map((product) => {
+                      const outOfStock = product.stock <= 0;
+                      return (
+                        <button
+                          key={product.id}
+                          type="button"
+                          disabled={outOfStock}
+                          onClick={() => {
+                            addToCart(product);
+                            setBillProductQuery('');
+                            setIsBillProductDropdownOpen(false);
+                          }}
+                          className="w-full px-4 py-2.5 text-left flex items-center justify-between gap-3 hover:bg-slate-50 disabled:opacity-45 disabled:cursor-not-allowed transition-colors cursor-pointer"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-sm font-semibold text-slate-900 truncate flex items-center gap-2">
+                              <span>{product.name}</span>
+                              <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 uppercase">
+                                {product.category}
+                              </span>
+                            </div>
+                            <div className="text-xs font-mono text-slate-500 mt-0.5">
+                              {product.sku} · {product.brand} ·{' '}
+                              <span className={outOfStock ? 'text-rose-600 font-semibold' : 'text-emerald-700'}>
+                                {outOfStock ? 'Out of Stock' : `${product.stock} in stock`}
+                              </span>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2.5 shrink-0">
+                            <span className="text-sm font-mono font-bold text-slate-900">
+                              {fmt(product.price)}
+                            </span>
+                            {!outOfStock && (
+                              <span className="px-2 py-1 text-[11px] font-semibold rounded-md bg-slate-900 text-white">
+                                + Add
+                              </span>
+                            )}
+                          </div>
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              )}
+            </div>
+
             {cart.length === 0 ? (
-              <div className="py-8 text-center bg-slate-50/70 border border-dashed border-slate-200 rounded-xl space-y-3">
+              <div className="py-5 text-center bg-slate-50/70 border border-dashed border-slate-200 rounded-xl">
                 <p className="text-xs text-slate-500">
-                  No eyewear frames or lenses in bill yet.
+                  No eyewear frames or lenses in bill yet. Search &amp; select a product above.
                 </p>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('catalog')}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-slate-900 text-white hover:bg-slate-800 transition-colors cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  Open Product Catalog
-                </button>
               </div>
             ) : (
               <div className="space-y-3">

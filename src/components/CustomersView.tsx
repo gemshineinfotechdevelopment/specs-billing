@@ -277,7 +277,7 @@ export const CustomersView: React.FC<CustomersViewProps> = ({
                     latestInvoice?.items?.reduce((sum: number, it: any) => sum + (Number(it.quantity) || 1), 0) ||
                     customer.ordersCount ||
                     1;
-                  const totalAmount = customer.totalSpent || latestInvoice?.grandTotal || 0;
+                  const totalAmount = latestInvoice?.grandTotal ?? customer.totalSpent ?? 0;
                   const paymentMethod = latestInvoice?.paymentMethod;
                   const dueAmount = latestInvoice?.balanceDue || 0;
 

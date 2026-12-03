@@ -10,6 +10,9 @@ import {
   Plus,
   Menu,
   X,
+  LogOut,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from 'lucide-react';
 import {
   NavSection,
@@ -35,7 +38,10 @@ import { InvoicesView } from './components/InvoicesView';
 import { ReportsView } from './components/ReportsView';
 import { SettingsView } from './components/SettingsView';
 import { InvoiceModal } from './components/InvoiceModal';
+import { LoginView } from './components/LoginView';
 import { api } from './services/api';
+
+const AUTH_STORAGE_KEY = 'luminaoptic_auth_user';
 
 const STORAGE_KEYS = {
   products: 'luminaoptic_products_v2',
@@ -66,6 +72,18 @@ export const generateNextInvoiceNumber = (existingInvoices: { invoiceNumber: str
 };
 
 export default function App() {
+  const [authUser, setAuthUser] = useState<string | null>(() => {
+    try {
+      return (
+        sessionStorage.getItem(AUTH_STORAGE_KEY) ||
+        localStorage.getItem(AUTH_STORAGE_KEY) ||
+        null
+      );
+    } catch {
+      return null;
+    }
+  });
+
   const [activeNav, setActiveNav] = useState<NavSection>(() => {
     try {
       const saved = sessionStorage.getItem('luminaoptic_active_nav') as NavSection;
@@ -95,6 +113,7 @@ export default function App() {
   const [activeInvoiceModal, setActiveInvoiceModal] = useState<SalesInvoice | null>(null);
   const [serverOnline, setServerOnline] = useState<boolean | null>(null);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
 
   // State dynamically synced with backend database (db.json)
   const [products, setProducts] = useState<Product[]>(() => {
@@ -405,6 +424,59 @@ export default function App() {
     }
   };
 
+  const handleUpdateInvoice = async (updatedInvoice: SalesInvoice) => {
+    const previousInvoice = invoices.find((inv) => inv.id === updatedInvoice.id);
+
+    setInvoices((prev) =>
+      prev.map((inv) => (inv.id === updatedInvoice.id ? updatedInvoice : inv))
+    );
+    if (activeInvoiceModal?.id === updatedInvoice.id) {
+      setActiveInvoiceModal(updatedInvoice);
+    }
+
+    if (previousInvoice) {
+      const qtyDeltaByProduct = new Map<string, number>();
+      previousInvoice.items.forEach((it) => {
+        qtyDeltaByProduct.set(
+          it.productId,
+          (qtyDeltaByProduct.get(it.productId) || 0) + (it.quantity || 0)
+        );
+      });
+      updatedInvoice.items.forEach((it) => {
+        qtyDeltaByProduct.set(
+          it.productId,
+          (qtyDeltaByProduct.get(it.productId) || 0) - (it.quantity || 0)
+        );
+      });
+
+      setProducts((prev) =>
+        prev.map((prod) => {
+          const delta = qtyDeltaByProduct.get(prod.id);
+          if (!delta) return prod;
+          return { ...prod, stock: Math.max(0, prod.stock + delta) };
+        })
+      );
+
+      const grandTotalDelta =
+        (updatedInvoice.grandTotal || 0) - (previousInvoice.grandTotal || 0);
+      if (grandTotalDelta !== 0 && updatedInvoice.customerId) {
+        setCustomers((prev) =>
+          prev.map((c) =>
+            c.id === updatedInvoice.customerId
+              ? { ...c, totalSpent: Math.max(0, (c.totalSpent || 0) + grandTotalDelta) }
+              : c
+          )
+        );
+      }
+    }
+
+    try {
+      await api.updateInvoice(updatedInvoice.id, updatedInvoice);
+    } catch (err) {
+      console.warn('Failed to update invoice in database:', err);
+    }
+  };
+
   // Product Inventory Handlers
   const handleAddProduct = async (newProd: Omit<Product, 'id'>) => {
     const prodId = `prd-${Date.now()}`;
@@ -649,22 +721,83 @@ export default function App() {
     { id: 'settings', label: 'Settings', icon: Settings },
   ];
 
+  const handleLoginSuccess = (username: string, rememberMe: boolean) => {
+    setAuthUser(username);
+    setActiveNav('dashboard');
+    try {
+      sessionStorage.setItem(AUTH_STORAGE_KEY, username);
+      sessionStorage.setItem('luminaoptic_active_nav', 'dashboard');
+      if (rememberMe) {
+        localStorage.setItem(AUTH_STORAGE_KEY, username);
+      } else {
+        localStorage.removeItem(AUTH_STORAGE_KEY);
+      }
+    } catch {}
+    syncWithServer();
+  };
+
+  const handleLogout = () => {
+    setAuthUser(null);
+    setActiveNav('dashboard');
+    setIsMobileMenuOpen(false);
+    try {
+      sessionStorage.removeItem(AUTH_STORAGE_KEY);
+      sessionStorage.removeItem('luminaoptic_active_nav');
+      localStorage.removeItem(AUTH_STORAGE_KEY);
+    } catch {}
+  };
+
   const activeNavLabel =
     navItems.find((item) => item.id === activeNav)?.label || 'Dashboard';
 
+  if (!authUser) {
+    return (
+      <LoginView
+        storeName={settings.storeName}
+        onLoginSuccess={handleLoginSuccess}
+      />
+    );
+  }
+
   return (
     <div className="min-h-screen flex flex-col md:flex-row bg-slate-50 text-slate-900">
-      {/* Desktop Sidebar (256px) */}
-      <aside className="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 bg-slate-900 text-white border-r border-slate-800 select-none z-30">
-        <div className="px-6 py-5 border-b border-slate-800 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg bg-amber-400 text-slate-950 flex items-center justify-center font-bold">
+      {/* Desktop Sidebar (Collapsible: 256px open / 80px closed) */}
+      <aside
+        className={`hidden md:flex ${
+          isSidebarCollapsed ? 'md:w-20' : 'md:w-64'
+        } md:flex-col md:fixed md:inset-y-0 bg-slate-900 text-white border-r border-slate-800 select-none z-30 transition-all duration-200`}
+      >
+        <div
+          className={`py-5 border-b border-slate-800 flex items-center ${
+            isSidebarCollapsed ? 'px-3 justify-center flex-col gap-2' : 'px-5 justify-between gap-2'
+          }`}
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-8 h-8 rounded-lg bg-amber-400 text-slate-950 flex items-center justify-center font-bold shrink-0">
               <Glasses className="w-5 h-5" />
             </div>
-            <span className="font-display text-lg font-bold tracking-tight text-white truncate max-w-[170px]" title={settings.storeName}>
-              {settings.storeName}
-            </span>
+            {!isSidebarCollapsed && (
+              <span
+                className="font-display text-lg font-bold tracking-tight text-white truncate max-w-[140px]"
+                title={settings.storeName}
+              >
+                {settings.storeName}
+              </span>
+            )}
           </div>
+          <button
+            type="button"
+            onClick={() => setIsSidebarCollapsed((prev) => !prev)}
+            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+            title={isSidebarCollapsed ? 'Open Sidebar' : 'Close Sidebar'}
+            aria-label={isSidebarCollapsed ? 'Open Sidebar' : 'Close Sidebar'}
+          >
+            {isSidebarCollapsed ? (
+              <PanelLeftOpen className="w-4 h-4" />
+            ) : (
+              <PanelLeftClose className="w-4 h-4" />
+            )}
+          </button>
         </div>
 
         <nav className="flex-1 px-3 py-5 space-y-1">
@@ -676,7 +809,10 @@ export default function App() {
                 key={item.id}
                 type="button"
                 onClick={() => handleNavigate(item.id)}
-                className={`w-full flex items-center justify-between px-3.5 py-3 rounded-lg text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                title={isSidebarCollapsed ? item.label : undefined}
+                className={`w-full flex items-center ${
+                  isSidebarCollapsed ? 'justify-center px-2.5' : 'justify-between px-3.5'
+                } py-3 rounded-lg text-sm font-medium transition-colors cursor-pointer whitespace-nowrap relative ${
                   isActive
                     ? 'bg-white text-slate-950 font-semibold'
                     : 'text-slate-300 hover:text-white hover:bg-slate-800/70'
@@ -684,11 +820,15 @@ export default function App() {
               >
                 <div className="flex items-center gap-3">
                   <Icon className="w-4 h-4 shrink-0" />
-                  <span>{item.label}</span>
+                  {!isSidebarCollapsed && <span>{item.label}</span>}
                 </div>
                 {item.badge !== undefined && item.badge > 0 && (
                   <span
-                    className={`px-2 py-0.5 text-[11px] font-mono font-bold rounded-full ${
+                    className={`${
+                      isSidebarCollapsed
+                        ? 'absolute top-1.5 right-1.5 px-1 text-[9px] leading-tight'
+                        : 'px-2 py-0.5 text-[11px]'
+                    } font-mono font-bold rounded-full ${
                       isActive
                         ? 'bg-amber-100 text-amber-900'
                         : 'bg-amber-500 text-slate-950'
@@ -702,15 +842,32 @@ export default function App() {
           })}
         </nav>
 
-        <div className="p-4 border-t border-slate-800 text-xs text-slate-400 space-y-1">
-          <div className="font-medium text-slate-200 truncate">{settings.storeName}</div>
-          <div className="font-mono text-[11px] truncate">GSTIN: {settings.gstin}</div>
+        <div className="p-3 border-t border-slate-800 text-xs text-slate-400 space-y-2.5">
+          {!isSidebarCollapsed && (
+            <div className="px-1 space-y-0.5">
+              <div className="font-medium text-slate-200 truncate">{settings.storeName}</div>
+              <div className="font-mono text-[11px] truncate">GSTIN: {settings.gstin}</div>
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={handleLogout}
+            title={`Logout (${authUser})`}
+            className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-rose-600 text-slate-200 hover:text-white transition-colors cursor-pointer"
+          >
+            <LogOut className="w-3.5 h-3.5 shrink-0" />
+            {!isSidebarCollapsed && <span>Logout ({authUser})</span>}
+          </button>
         </div>
       </aside>
 
       {/* Main Content Area */}
-      <div className="flex-1 md:pl-64 flex flex-col min-h-screen">
-        {/* Strict 3-Zone Top Bar Contract */}
+      <div
+        className={`flex-1 ${
+          isSidebarCollapsed ? 'md:pl-20' : 'md:pl-64'
+        } flex flex-col min-h-screen transition-all duration-200`}
+      >
+        {/* Top Bar */}
         <header className="sticky top-0 z-20 bg-white/95 backdrop-blur-xs border-b border-slate-200 px-3 sm:px-8 py-2.5 sm:py-3.5 flex items-center justify-between gap-2 sm:gap-6">
           {/* Zone 1: Single-line Brand / Breadcrumb */}
           <div className="flex items-center gap-2 sm:gap-3">
@@ -730,41 +887,8 @@ export default function App() {
             </div>
           </div>
 
-          {/* Zone 2: Quick Category Links */}
-          <nav className="hidden lg:flex items-center gap-6 text-sm font-medium text-slate-600">
-            <button
-              type="button"
-              onClick={() => handleNavigate('pos', 'Sunglasses')}
-              className="hover:text-slate-900 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-            >
-              Sunglasses
-            </button>
-            <button
-              type="button"
-              onClick={() => handleNavigate('pos', 'Cooling Glasses')}
-              className="hover:text-slate-900 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-            >
-              Cooling Glasses
-            </button>
-            <button
-              type="button"
-              onClick={() => handleNavigate('pos', 'Power Glasses')}
-              className="hover:text-slate-900 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-            >
-              Power Glasses
-            </button>
-            <button
-              type="button"
-              onClick={() => handleNavigate('invoices')}
-              className="hover:text-slate-900 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-            >
-              Sales Invoices
-            </button>
-          </nav>
-
-          {/* Zone 3: Actions & Server Status */}
+          {/* Zone 2: Primary POS Action Button */}
           <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
-            {/* Primary POS Action Button */}
             <button
               type="button"
               onClick={() => handleNavigate('pos')}
@@ -833,15 +957,17 @@ export default function App() {
             />
           </div>
 
-          <div className={activeNav === 'invoices' ? 'block' : 'hidden'}>
+          {activeNav === 'invoices' && (
             <InvoicesView
               invoices={invoices}
+              products={products}
               settings={settings}
               onSelectInvoice={(inv) => setActiveInvoiceModal(inv)}
               onUpdateStatus={handleUpdateInvoiceStatus}
+              onUpdateInvoice={handleUpdateInvoice}
               onDeleteInvoice={handleDeleteInvoice}
             />
-          </div>
+          )}
 
           <div className={activeNav === 'reports' ? 'block' : 'hidden'}>
             <ReportsView
@@ -934,9 +1060,19 @@ export default function App() {
             </nav>
 
             {/* Drawer Footer Info */}
-            <div className="p-4 border-t border-slate-800 text-xs text-slate-400 space-y-1.5">
-              <div className="font-medium text-slate-200 truncate">{settings.storeName}</div>
-              <div className="font-mono text-[11px] truncate">GSTIN: {settings.gstin}</div>
+            <div className="p-4 border-t border-slate-800 text-xs text-slate-400 space-y-2.5">
+              <div className="space-y-0.5">
+                <div className="font-medium text-slate-200 truncate">{settings.storeName}</div>
+                <div className="font-mono text-[11px] truncate">GSTIN: {settings.gstin}</div>
+              </div>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-rose-600 text-slate-200 hover:text-white transition-colors cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>Logout ({authUser})</span>
+              </button>
             </div>
           </aside>
         </div>
