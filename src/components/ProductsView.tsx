@@ -28,6 +28,7 @@ interface ProductsViewProps {
   onDeleteProduct: (productId: string) => void;
   onAdjustStock: (productId: string, delta: number) => void;
   initialFilter?: 'all' | 'low';
+  filterNonce?: number;
 }
 
 
@@ -39,10 +40,17 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
   onDeleteProduct,
   onAdjustStock,
   initialFilter = 'all',
+  filterNonce = 0,
 }) => {
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<EyewearCategory | 'All'>('All');
   const [stockFilter, setStockFilter] = useState<'all' | 'low'>(initialFilter);
+
+  React.useEffect(() => {
+    if (filterNonce > 0) {
+      setStockFilter(initialFilter);
+    }
+  }, [filterNonce, initialFilter]);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [viewingProduct, setViewingProduct] = useState<Product | null>(null);

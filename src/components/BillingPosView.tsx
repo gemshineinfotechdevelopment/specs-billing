@@ -29,7 +29,9 @@ interface BillingPosViewProps {
   invoices?: SalesInvoice[];
   settings: StoreSettings;
   initialCategory?: EyewearCategory | 'All';
+  preselectCategoryNonce?: number;
   preselectedCustomerId?: string | null;
+  preselectCustomerNonce?: number;
   onCompleteSale: (
     invoice: Omit<SalesInvoice, 'id' | 'invoiceNumber' | 'createdAt'>,
     newCustomer?: Omit<Customer, 'id' | 'totalSpent' | 'ordersCount' | 'lastVisit'>
@@ -70,7 +72,9 @@ export const BillingPosView: React.FC<BillingPosViewProps> = ({
   invoices,
   settings,
   initialCategory = 'All',
+  preselectCategoryNonce = 0,
   preselectedCustomerId,
+  preselectCustomerNonce = 0,
   onCompleteSale,
   onNavigateToProducts,
 }) => {
@@ -143,10 +147,20 @@ export const BillingPosView: React.FC<BillingPosViewProps> = ({
     }
   };
 
-  // When preselectedCustomerId is passed (e.g. from Customers & Rx page "Load into Billing POS"),
-  // automatically populate customer details, switch to Counter Bill tab, and load the order
+  // Sync category filter only when user clicks a top-bar or dashboard category shortcut
   React.useEffect(() => {
-    if (preselectedCustomerId) {
+    if (preselectCategoryNonce > 0) {
+      setSelectedCategory(initialCategory);
+      setActiveTab('catalog');
+    }
+  }, [preselectCategoryNonce, initialCategory]);
+
+  // When "Load into Billing POS" is clicked (preselectCustomerNonce increments),
+  // automatically populate customer details, switch to Counter Bill tab, and load the order
+  const lastLoadedNonceRef = React.useRef<number>(0);
+  React.useEffect(() => {
+    if (preselectedCustomerId && preselectCustomerNonce > lastLoadedNonceRef.current) {
+      lastLoadedNonceRef.current = preselectCustomerNonce;
       setSelectedCustomerId(preselectedCustomerId);
       setActiveTab('bill');
       const found = customers.find((c) => c.id === preselectedCustomerId);
@@ -196,7 +210,7 @@ export const BillingPosView: React.FC<BillingPosViewProps> = ({
         }
       }
     }
-  }, [preselectedCustomerId, customers, invoices]);
+  }, [preselectedCustomerId, preselectCustomerNonce, customers, invoices]);
 
   const handleClearBill = () => {
     setCart([]);
@@ -361,12 +375,13 @@ export const BillingPosView: React.FC<BillingPosViewProps> = ({
     };
   }, [cart, extraBillDiscount, customGstRate]);
 
-  const parsedAdvance =
-    advancePaidInput.trim() === ''
-      ? calculations.grandTotal
-      : Math.min(calculations.grandTotal, Math.max(0, Number(advancePaidInput) || 0));
+  const parsedAdvance = !loadedEyeOrder
+    ? calculations.grandTotal
+    : advancePaidInput.trim() === ''
+    ? calculations.grandTotal
+    : Math.min(calculations.grandTotal, Math.max(0, Number(advancePaidInput) || 0));
 
-  const balanceDue = Math.max(0, calculations.grandTotal - parsedAdvance);
+  const balanceDue = loadedEyeOrder ? Math.max(0, calculations.grandTotal - parsedAdvance) : 0;
 
   const fmt = (val: number) =>
     `${settings.currencySymbol}${val.toLocaleString('en-IN', {
@@ -1042,9 +1057,9 @@ export const BillingPosView: React.FC<BillingPosViewProps> = ({
             )}
           </div>
 
-          {/* 4. Discount, Payment Mode & Advance (when items loaded) */}
+          {/* 4. Discount, Payment Mode & Advance (only when loaded from Customer & Rx) */}
           <div className="space-y-3 pb-4 border-b border-slate-200">
-            <div className={`grid grid-cols-1 ${cart.length > 0 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-4`}>
+            <div className={`grid grid-cols-1 ${loadedEyeOrder ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-4`}>
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                   Staff Discount ({settings.currencySymbol})
@@ -1058,7 +1073,7 @@ export const BillingPosView: React.FC<BillingPosViewProps> = ({
                   className="w-full px-3.5 py-2 text-sm font-mono bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-slate-900"
                 />
               </div>
-              {cart.length > 0 && (
+              {loadedEyeOrder && (
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                     Advance / Paid Now ({settings.currencySymbol})
@@ -1132,9 +1147,9 @@ export const BillingPosView: React.FC<BillingPosViewProps> = ({
               <span>Grand Total</span>
               <span className="font-mono">{fmt(calculations.grandTotal)}</span>
             </div>
-            {balanceDue > 0 && (
+            {loadedEyeOrder && (
               <div className="flex justify-between text-xs font-semibold text-amber-700 pt-1">
-                <span>Advance: {fmt(parsedAdvance)}</span>
+                <span>Advance Paid: {fmt(parsedAdvance)}</span>
                 <span className="font-mono">Balance on Pickup: {fmt(balanceDue)}</span>
               </div>
             )}

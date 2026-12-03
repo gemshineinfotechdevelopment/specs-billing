@@ -49,6 +49,7 @@ try {
   localStorage.removeItem('luminaoptic_products_v1');
   localStorage.removeItem('luminaoptic_customers_v1');
   localStorage.removeItem('luminaoptic_invoices_v1');
+  localStorage.removeItem('luminaoptic_active_nav');
 } catch {}
 
 export const generateNextInvoiceNumber = (existingInvoices: { invoiceNumber: string }[]): string => {
@@ -67,7 +68,7 @@ export const generateNextInvoiceNumber = (existingInvoices: { invoiceNumber: str
 export default function App() {
   const [activeNav, setActiveNav] = useState<NavSection>(() => {
     try {
-      const saved = localStorage.getItem('luminaoptic_active_nav') as NavSection;
+      const saved = sessionStorage.getItem('luminaoptic_active_nav') as NavSection;
       if (
         saved &&
         ['dashboard', 'pos', 'products', 'customers', 'invoices', 'reports', 'settings'].includes(
@@ -82,12 +83,15 @@ export default function App() {
 
   useEffect(() => {
     try {
-      localStorage.setItem('luminaoptic_active_nav', activeNav);
+      sessionStorage.setItem('luminaoptic_active_nav', activeNav);
     } catch {}
   }, [activeNav]);
   const [posCategoryFilter, setPosCategoryFilter] = useState<EyewearCategory | 'All'>('All');
+  const [posCategoryNonce, setPosCategoryNonce] = useState(0);
   const [posCustomerId, setPosCustomerId] = useState<string | null>(null);
+  const [posCustomerNonce, setPosCustomerNonce] = useState(0);
   const [productsInitialFilter, setProductsInitialFilter] = useState<'all' | 'low'>('all');
+  const [productsFilterNonce, setProductsFilterNonce] = useState(0);
   const [activeInvoiceModal, setActiveInvoiceModal] = useState<SalesInvoice | null>(null);
   const [serverOnline, setServerOnline] = useState<boolean | null>(null);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -227,18 +231,12 @@ export default function App() {
   ) => {
     if (preselectCategory) {
       setPosCategoryFilter(preselectCategory);
-    } else if (section === 'pos') {
-      setPosCategoryFilter('All');
-    }
-
-    if (section === 'pos') {
-      setPosCustomerId(null);
+      setPosCategoryNonce((n) => n + 1);
     }
 
     if (section === 'products' && filter === 'low') {
       setProductsInitialFilter('low');
-    } else if (section === 'products') {
-      setProductsInitialFilter('all');
+      setProductsFilterNonce((n) => n + 1);
     }
 
     setActiveNav(section);
@@ -247,7 +245,7 @@ export default function App() {
 
   const handleBillCustomerInPos = (customerId: string) => {
     setPosCustomerId(customerId);
-    setPosCategoryFilter('All');
+    setPosCustomerNonce((n) => n + 1);
     setActiveNav('pos');
     setIsMobileMenuOpen(false);
   };
@@ -733,7 +731,7 @@ export default function App() {
           </div>
 
           {/* Zone 2: Quick Category Links */}
-          <nav className="hidden xl:flex items-center gap-6 text-sm font-medium text-slate-600">
+          <nav className="hidden lg:flex items-center gap-6 text-sm font-medium text-slate-600">
             <button
               type="button"
               onClick={() => handleNavigate('pos', 'Sunglasses')}
@@ -779,9 +777,9 @@ export default function App() {
           </div>
         </header>
 
-        {/* Active View Viewport */}
+        {/* Active View Viewport — keep all sections mounted so filled inputs persist across tab switches until browser refresh */}
         <main className="flex-1 p-3 sm:p-6 lg:p-8 pb-8 max-w-[1440px] w-full mx-auto">
-          {activeNav === 'dashboard' && (
+          <div className={activeNav === 'dashboard' ? 'block' : 'hidden'}>
             <DashboardView
               products={products}
               customers={customers}
@@ -792,23 +790,24 @@ export default function App() {
               onUpdateInvoiceStatus={handleUpdateInvoiceStatus}
               onQuickRestock={handleAdjustStock}
             />
-          )}
+          </div>
 
-          {activeNav === 'pos' && (
+          <div className={activeNav === 'pos' ? 'block' : 'hidden'}>
             <BillingPosView
-              key={`${posCategoryFilter}-${posCustomerId || 'default'}`}
               products={products}
               customers={customers}
               invoices={invoices}
               settings={settings}
               initialCategory={posCategoryFilter}
+              preselectCategoryNonce={posCategoryNonce}
               preselectedCustomerId={posCustomerId}
+              preselectCustomerNonce={posCustomerNonce}
               onCompleteSale={handleCompleteSale}
               onNavigateToProducts={() => handleNavigate('products')}
             />
-          )}
+          </div>
 
-          {activeNav === 'products' && (
+          <div className={activeNav === 'products' ? 'block' : 'hidden'}>
             <ProductsView
               products={products}
               settings={settings}
@@ -817,10 +816,11 @@ export default function App() {
               onDeleteProduct={handleDeleteProduct}
               onAdjustStock={handleAdjustStock}
               initialFilter={productsInitialFilter}
+              filterNonce={productsFilterNonce}
             />
-          )}
+          </div>
 
-          {activeNav === 'customers' && (
+          <div className={activeNav === 'customers' ? 'block' : 'hidden'}>
             <CustomersView
               customers={customers}
               invoices={invoices}
@@ -831,9 +831,9 @@ export default function App() {
               onBillCustomerInPos={handleBillCustomerInPos}
               onDeleteCustomer={handleDeleteCustomer}
             />
-          )}
+          </div>
 
-          {activeNav === 'invoices' && (
+          <div className={activeNav === 'invoices' ? 'block' : 'hidden'}>
             <InvoicesView
               invoices={invoices}
               settings={settings}
@@ -841,22 +841,22 @@ export default function App() {
               onUpdateStatus={handleUpdateInvoiceStatus}
               onDeleteInvoice={handleDeleteInvoice}
             />
-          )}
+          </div>
 
-          {activeNav === 'reports' && (
+          <div className={activeNav === 'reports' ? 'block' : 'hidden'}>
             <ReportsView
               invoices={invoices}
               products={products}
               settings={settings}
             />
-          )}
+          </div>
 
-          {activeNav === 'settings' && (
+          <div className={activeNav === 'settings' ? 'block' : 'hidden'}>
             <SettingsView
               settings={settings}
               onSaveSettings={handleSaveSettings}
             />
-          )}
+          </div>
         </main>
       </div>
 
